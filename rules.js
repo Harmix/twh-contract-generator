@@ -250,17 +250,17 @@ const RULES = {
       note: 'Только для долгосрочных проверенных партнёров.'
     },
     {
-      id: 'escrow', label: 'Эскроу TWH',
-      ru: 'Оплата производится через эскроу-сервис платформы TradingWays Hub. Покупатель депонирует 100% суммы Договора до отгрузки. Раскрытие эскроу в пользу Поставщика — в течение 3 (трёх) банковских дней с даты подтверждения Покупателем приёмки Товара на платформе.',
-      en: 'Payment shall be made through the TradingWays Hub escrow service. The Buyer deposits 100% of the Contract value prior to shipment. The escrow is released to the Supplier within 3 (three) banking days from the Buyer’s confirmation of acceptance on the platform.',
-      note: 'Пункт 3.5 договора. В прототипе только текст, без реального счёта.'
+      id: 'escrow', label: 'Эскроу-счёт в банке',
+      ru: 'Оплата производится через эскроу-счёт, открытый в обслуживающем банке. Покупатель депонирует 100% суммы Договора до отгрузки. Банк раскрывает средства в пользу Поставщика в течение 3 (трёх) банковских дней с даты подтверждения Покупателем приёмки Товара. Платформа TradingWays Hub денежные средства не принимает и не хранит, а только отображает статус эскроу.',
+      en: 'Payment shall be made through an escrow account opened with the servicing bank. The Buyer deposits 100% of the Contract value prior to shipment. The bank releases the funds to the Supplier within 3 (three) banking days from the Buyer’s confirmation of acceptance of the Goods. The TradingWays Hub platform does not accept or hold funds and only displays the escrow status.',
+      note: 'Пункт 3.5 договора. Эскроу — продукт банка, TWH показывает только статус.'
     }
   ],
 
   payment_methods: [
     { id: 'wire', ru: 'Банковский перевод', en: 'Wire transfer' },
     { id: 'lc', ru: 'Аккредитив (L/C)', en: 'Letter of Credit' },
-    { id: 'escrow', ru: 'Эскроу TradingWays Hub', en: 'TradingWays Hub escrow' }
+    { id: 'escrow', ru: 'Эскроу-счёт в банке', en: 'Bank escrow account' }
   ],
 
   currencies: [

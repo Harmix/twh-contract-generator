@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TWH — рабочее пространство сделки</title>
-<script src="../jszip.min.js?v=4"></script>
-<script src="../rules.js?v=4"></script>
-<script src="../engine.js?v=4"></script>
-<script src="../docx.js?v=4"></script>
-<script src="../deal-engine.js?v=4"></script>
-<script src="../rfq-engine.js?v=4"></script>
+<script src="../jszip.min.js?v=5"></script>
+<script src="../rules.js?v=5"></script>
+<script src="../engine.js?v=5"></script>
+<script src="../docx.js?v=5"></script>
+<script src="../deal-engine.js?v=5"></script>
+<script src="../rfq-engine.js?v=5"></script>
 <style>
   :root{--bg:#f6f5f3;--panel:#fff;--ink:#1a1a1a;--muted:#6b6b6b;--line:#e2e0dc;
     --accent:#1f4f3f;--acc-bg:#e9f1ed;--buyer:#2a4d7a;--buyer-bg:#eaf0f8;--warn:#8a5a00;--warn-bg:#fdf6e6;--bad:#9b2c2c}
@@ -389,7 +389,7 @@
     if (!d.payments.length) return '<div class="panel note">Платежи появятся после согласования договора: график строится из условий оплаты RFQ.</div>';
     const c = d.deal.currency;
     const rows = d.payments.map(p => { const sp = d.specs.find(x=>x.id===p.spec_id), inv = d.invoices.find(x=>x.id===p.invoice_id);
-      return `<tr><td>${esc(p.ref)}</td><td>№${sp.number}</td><td>${esc(p.purpose_ru)}<div class="note">${p.method==='ESCROW'?'Эскроу TWH, раскрытие после получения товара':(p.method==='LC'?'Аккредитив':'Банковский перевод')}</div></td>
+      return `<tr><td>${esc(p.ref)}</td><td>№${sp.number}</td><td>${esc(p.purpose_ru)}<div class="note">${p.method==='ESCROW'?'Эскроу-счёт в банке, банк раскрывает после получения товара':(p.method==='LC'?'Аккредитив':'Банковский перевод')}</div></td>
         <td>${money(p.amount,c)}</td><td>${esc(p.due_at||'—')}</td><td>${payPill(p.status)}${p.bank_reference?`<div class="note">реф. ${esc(p.bank_reference)}</div>`:''}</td>
         <td>${inv?`<button class="link" data-doc="inv" data-id="${inv.id}">${esc(inv.number)}</button>`:'<span class="note">счёт после события</span>'}</td></tr>`; }).join('');
     return `<div class="panel"><h3>Платежи · цифровой двойник</h3><p class="note">Перевод идёт между банковскими счетами сторон. TWH хранит обязательство, статус, референс и сверку со счётом.</p>

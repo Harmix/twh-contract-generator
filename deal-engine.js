@@ -53,7 +53,7 @@ const SCHEDULES = {
     { pct: 100, trigger: 'on_delivery', due_days: 30, purpose_ru: 'Постоплата 100% через 30 дней', purpose_en: '100% net 30' }
   ],
   escrow: [
-    { pct: 100, trigger: 'on_spec_agreed', due_days: 3, method: 'ESCROW', release_on: 'delivery', purpose_ru: 'Депонирование 100% (эскроу TWH)', purpose_en: '100% escrow deposit' }
+    { pct: 100, trigger: 'on_spec_agreed', due_days: 3, method: 'ESCROW', release_on: 'delivery', purpose_ru: 'Депонирование 100% на эскроу-счёт в банке', purpose_en: '100% deposit to bank escrow account' }
   ]
 };
 
@@ -61,7 +61,7 @@ const PAYMENT_STATUS_RU = {
   PENDING: 'Ещё не к оплате',
   AWAITING_PAYMENT: 'Ожидает оплаты',
   PAID_UNCONFIRMED: 'Оплачено, ждёт подтверждения',
-  HELD_IN_ESCROW: 'На эскроу до получения товара',
+  HELD_IN_ESCROW: 'На эскроу-счёте в банке до получения товара',
   CONFIRMED: 'Подтверждено получателем',
   RECONCILED: 'Сверено со счётом',
   CANCELLED: 'Отменено'
@@ -419,7 +419,7 @@ function confirmDelivery(state, actor, cmrId, now) {
   s.payments.filter(p => p.spec_id === sp.id && p.release_on === 'delivery' && p.status === 'HELD_IN_ESCROW').forEach(p => {
     p.status = 'CONFIRMED';
     p.confirmed_at = now;
-    log(s, 'system', 'ESCROW_RELEASED', p.ref, `Условие эскроу выполнено, ${p.amount.toLocaleString('ru-RU')} ${p.currency} раскрыты поставщику`, now);
+    log(s, 'system', 'ESCROW_RELEASED', p.ref, `Условие эскроу выполнено, банк раскрывает поставщику ${p.amount.toLocaleString('ru-RU')} ${p.currency}`, now);
     reconcile(s, p, now);
   });
   s = fireTrigger(s, sp.id, 'on_delivery', now);

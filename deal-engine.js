@@ -363,6 +363,26 @@ function confirmPayment(state, actor, payId, now) {
   return s;
 }
 
+/* Подтверждение по выписке банка поставщика: проверки делает BANK.match,
+   сюда приходит уже найденная операция. Покупатель мог и не отмечать оплату. */
+function confirmPaymentFromBank(state, payId, evidence, now) {
+  let s = clone(state);
+  const p = s.payments.find(x => x.id === payId) || fail('Платёж не найден.');
+  if (p.release_on) fail('Эскроу раскрывает банк после получения товара, сверка по выписке здесь не применяется.');
+  if (!['AWAITING_PAYMENT', 'PAID_UNCONFIRMED'].includes(p.status)) fail(`Платёж ${p.ref} уже обработан: ${PAYMENT_STATUS_RU[p.status]}.`);
+  if (!evidence || !evidence.reference) fail('Нет данных банковской операции.');
+  if (s.payments.some(x => x.id !== p.id && x.bank_match && x.bank_match.reference === evidence.reference)) fail(`Операция ${evidence.reference} уже засчитана в другой платёж.`);
+  p.bank_reference = p.bank_reference || evidence.reference;
+  p.bank_match = clone(evidence);
+  p.status = 'CONFIRMED';
+  p.confirmed_at = now;
+  log(s, 'bank', 'PAYMENT_CONFIRMED_BY_BANK', p.ref,
+    `${evidence.bank}: поступление ${Number(evidence.amount).toLocaleString('ru-RU')} ${evidence.currency} от «${evidence.sender}», реф. ${evidence.reference}`, now);
+  reconcile(s, p, now);
+  s = maybeFulfil(s, p.spec_id, now);
+  return s;
+}
+
 /* ---------- отгрузка и CMR ---------- */
 function shipmentBlockers(s, specId) {
   const sp = s.specs.find(x => x.id === specId);
@@ -606,7 +626,7 @@ const DEAL = {
   DealError, ACTORS, SCHEDULES, PAYMENT_STATUS_RU, SPEC_STATUS_RU, CONTRACT_STATUS_RU, CMR_STATUS_RU,
   createDeal, contractFields, updateContract, approveContract,
   createSpec, updateSpec, approveSpec,
-  markPaymentSent, confirmPayment, issueCMR, confirmDelivery,
+  markPaymentSent, confirmPayment, confirmPaymentFromBank, issueCMR, confirmDelivery,
   shipmentBlockers, summary, nextActions, specTotal,
   specBlocks, invoiceBlocks, cmrBlocks
 };

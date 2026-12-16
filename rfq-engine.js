@@ -19,6 +19,7 @@
 const MR = (typeof RULES !== 'undefined') ? RULES : require('./rules.js').RULES;
 const ME = (typeof ENGINE !== 'undefined') ? ENGINE : require('./engine.js');
 const MD = (typeof DEAL !== 'undefined') ? DEAL : require('./deal-engine.js');
+const MB = (typeof BANK !== 'undefined') ? BANK : require('./bank-alatau.js');
 
 const DealError = MD.DealError;
 const fail = msg => { throw new DealError(msg); };
@@ -479,13 +480,83 @@ function contractSources(w) {
 }
 
 /* ---------- «Ваш ход» и хронология ---------- */
+
+/* ---------- банк поставщика: подключение выписки и автоматическая сверка ---------- */
+const bankPending = d => d.payments.filter(p => !p.release_on && p.invoice_id && ['AWAITING_PAYMENT', 'PAID_UNCONFIRMED'].includes(p.status));
+
+function connectBank(state, actorId, args, now) {
+  const w = clone(state);
+  const c = company(w, actorId) || fail('Сначала выберите компанию.');
+  const bank = (args && args.bank) || 'alatau';
+  if (!MB.BANKS[bank]) fail('Этот банк пока не поддерживается.');
+  const iban = String((args && args.iban) || c.iban || '').replace(/\s/g, '').toUpperCase();
+  if (!iban) fail('Укажите IBAN счёта, на который приходят оплаты.');
+  if (iban !== c.iban) fail(`IBAN ${iban} не совпадает со счётом компании в профиле (${c.iban || 'не указан'}). Сверка идёт по счёту из договора.`);
+  w.bank_links = w.bank_links || {};
+  w.bank_links[c.id] = { bank, iban, mode: (args && args.mode) || 'sandbox', connected_at: now };
+  log(w, c.id, 'BANK_CONNECTED', MB.BANKS[bank].short,
+    `«${c.name}» подключила ${MB.BANKS[bank].api} (${MB.BANKS[bank].short}) по счёту ${iban}. Поступления будут сверяться со счетами автоматически`, now);
+  return w;
+}
+
+function disconnectBank(state, actorId, now) {
+  const w = clone(state);
+  const c = company(w, actorId) || fail('Сначала выберите компанию.');
+  if (!w.bank_links || !w.bank_links[c.id]) fail('Банк не подключён.');
+  delete w.bank_links[c.id];
+  if (w.bank_statements) delete w.bank_statements[c.id];
+  log(w, c.id, 'BANK_DISCONNECTED', 'Банк', `«${c.name}» отключила выписку. Полученные данные выписки удалены`, now);
+  return w;
+}
+
+/* statement — ответ банка в формате Alatau v3 (в демо — BANK.sandboxStatement). */
+function bankSync(state, actorId, statement, now) {
+  let w = clone(state);
+  const c = company(w, actorId) || fail('Сначала выберите компанию.');
+  const link = (w.bank_links || {})[c.id] || fail('Сначала подключите банк.');
+  if (!w.deal) fail('Сделки ещё нет, сверять нечего.');
+  if (dealRole(w, c.id) !== 'supplier') fail('Выписку сверяет поставщик: деньги приходят на его счёт.');
+  const supplier = company(w, w.deal.parties.supplier_id), buyer = company(w, w.deal.parties.buyer_id);
+  const txns = MB.normalize(statement).filter(t => t.account === link.iban);
+  const used = new Set(w.deal.payments.filter(p => p.bank_match).map(p => p.bank_match.reference));
+  const results = [];
+  bankPending(w.deal).forEach(p => {
+    const invoice = w.deal.invoices.find(i => i.id === p.invoice_id);
+    const m = MB.match(p, txns, { supplier, buyer, invoice, contractNumber: w.deal.contract.number, used });
+    results.push({ payment_id: p.id, ref: p.ref, status: m.status,
+      reference: m.result ? m.result.tx.reference : null,
+      checks: m.result ? m.result.checks.map(x => ({ label: x.label, ok: x.ok, required: x.required, note: x.note })) : [] });
+    if (m.status === 'matched') {
+      w.deal = MD.confirmPaymentFromBank(w.deal, p.id, MB.evidence(link.bank, m.result), now);
+      used.add(m.result.tx.reference);
+    }
+  });
+  const matched = results.filter(r => r.status === 'matched');
+  w.bank_statements = w.bank_statements || {};
+  w.bank_statements[c.id] = { fetched_at: now, iban: link.iban, bank: link.bank, txns, results };
+  log(w, 'bank', 'BANK_STATEMENT', MB.BANKS[link.bank].short,
+    `Выписка ${MB.BANKS[link.bank].short} по ${link.iban}: ${txns.length} операций, засчитано ${matched.length} из ${results.length} ожидаемых`, now);
+  return w;
+}
+
 function nextActions(w, actorId) {
   const me = company(w, actorId);
   if (!me) return [{ kind: 'register', text: 'Зарегистрируйте компанию или выберите существующую в шапке' }];
   if (w.deal) {
     const role = dealRole(w, actorId);
     if (!role) return [{ kind: 'wait', text: 'Сделка уже заключена с другим поставщиком. Ваша компания в ней не участвует.' }];
-    return MD.nextActions(w.deal, role);
+    let acts = MD.nextActions(w.deal, role);
+    if (role === 'supplier') {
+      const link = (w.bank_links || {})[me.id];
+      const pending = bankPending(w.deal);
+      if (link && pending.length) {
+        acts = acts.filter(a => a.kind !== 'confirm_payment' && !(a.kind === 'wait' && /поступлени|оплат/i.test(a.text)));
+        acts.unshift({ kind: 'bank_sync', text: `Проверить выписку ${MB.BANKS[link.bank].short}: ждём ${pending.length} ${pending.length === 1 ? 'платёж' : 'платежа'} (${pending.map(p => p.ref).join(', ')})` });
+      } else if (!link && pending.length) {
+        acts.push({ kind: 'bank_connect', text: 'Подключите Business API банка, и поступления будут подтверждаться по выписке сами' });
+      }
+    }
+    return acts;
   }
   const out = [];
   if (me.role === 'buyer') {
@@ -514,6 +585,7 @@ function timeline(w) {
 }
 function actorName(w, actor) {
   if (actor === 'system') return 'Система';
+  if (actor === 'bank') return 'Банк (выписка)';
   if (actor === 'supplier' || actor === 'buyer') {
     const id = w.deal && w.deal.parties && w.deal.parties[actor + '_id'];
     return id ? company(w, id).name : ROLE_RU[actor];
@@ -526,7 +598,7 @@ const MARKET = {
   createWorkspace, registerCompany, validateCompany, addProduct,
   createRFQ, sendRFQ, closeRFQ, declineRFQ, matchSuppliers, scoreSupplier, defaultDocuments,
   submitOffer, rejectOffer, compareOffers, acceptOffer,
-  dealRole, dealCmd, approveContract, contractSources, nextActions, timeline, actorName, company
+  dealRole, dealCmd, approveContract, connectBank, disconnectBank, bankSync, contractSources, nextActions, timeline, actorName, company
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = MARKET;
 if (typeof globalThis !== 'undefined') globalThis.MARKET = MARKET;

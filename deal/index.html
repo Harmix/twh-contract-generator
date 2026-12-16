@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TWH — рабочее пространство сделки</title>
-<script src="../jszip.min.js?v=5"></script>
-<script src="../rules.js?v=5"></script>
-<script src="../engine.js?v=5"></script>
-<script src="../docx.js?v=5"></script>
-<script src="../deal-engine.js?v=5"></script>
-<script src="../rfq-engine.js?v=5"></script>
+<script src="../jszip.min.js?v=6"></script>
+<script src="../rules.js?v=6"></script>
+<script src="../engine.js?v=6"></script>
+<script src="../docx.js?v=6"></script>
+<script src="../deal-engine.js?v=6"></script>
+<script src="../bank-alatau.js?v=6"></script>
+<script src="../rfq-engine.js?v=6"></script>
 <style>
   :root{--bg:#f6f5f3;--panel:#fff;--ink:#1a1a1a;--muted:#6b6b6b;--line:#e2e0dc;
     --accent:#1f4f3f;--acc-bg:#e9f1ed;--buyer:#2a4d7a;--buyer-bg:#eaf0f8;--warn:#8a5a00;--warn-bg:#fdf6e6;--bad:#9b2c2c}
@@ -59,7 +60,9 @@
   .note{font-size:12.5px;color:var(--muted)}
   .timeline{list-style:none;margin:0;padding:0}
   .timeline li{padding:8px 0;border-bottom:1px solid #efeeea;display:grid;grid-template-columns:130px 110px 1fr;gap:10px;font-size:13.5px}
-  .who-supplier{color:var(--accent);font-weight:600}.who-buyer{color:var(--buyer);font-weight:600}.who-system{color:var(--muted)}
+  .who-supplier{color:var(--accent);font-weight:600}.who-buyer{color:var(--buyer);font-weight:600}.who-system{color:var(--muted)}.who-bank{color:#2f7d4f;font-weight:600}
+  .bank-ok{color:#2f7d4f}.bank-no{color:#b4462f}.checks-list{margin:6px 0 0;padding-left:18px;font-size:12.5px}.checks-list li{margin:2px 0}
+  details.ev summary{cursor:pointer;color:var(--buyer);font-size:12.5px}
   #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#2b2b2b;color:#fff;padding:10px 16px;border-radius:9px;max-width:680px;font-size:13.5px;display:none;z-index:50}
   #toast.bad{background:var(--bad)}
   dialog{border:0;border-radius:12px;padding:0;max-width:900px;width:92vw}
@@ -133,7 +136,7 @@
   /* Демо-данные вымышленные. БИН и IBAN — только правильного формата. */
   const SEED = { companies: [
     { role:'supplier', name:'ТОО «Кондитерский дом Алатау»', country:'Казахстан', reg:'041240004821', email:'sales@alatau-demo.kz', city:'Алматы',
-      rep:'Ахметов А.К., директор', address:'г. Алматы, ул. Розыбакиева 247', bank:'АО «Halyk Bank»', iban:'KZ123456789012345678', swift:'HSBKKZKX',
+      rep:'Ахметов А.К., директор', address:'г. Алматы, ул. Розыбакиева 247', bank:'АО «Alatau City Bank»', iban:'KZ123456789012345678', swift:'TSESKZKA',
       certs:['eaeu_decl','quality_cert','gost'], export_to:['UZ','KG','RU'], lead_time_days:12,
       products:[
         { name:'Вафли сахарные «Артек»', description:'Вафли с жировой начинкой, короб 5 кг', hs:'1905.32', unit:'кг', price:2.35, moq:2000, packaging:'Гофротара (картон), 5 кг', shelf_life_months:9, standard:'СТ РК 1183-2003' },
@@ -210,6 +213,8 @@
       else if (a.kind==='goto_rfq') html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-goto="rfq">Открыть</button></div>`;
       else if (a.kind==='pay') html += `<div class="act"><span>${esc(a.text)}</span><input id="ref_${i}" placeholder="Референс SWIFT / п/п"><button class="primary" data-act="pay" data-id="${a.id}" data-i="${i}">Отметить оплату</button></div>`;
       else if (a.kind==='ship') html += `<div class="act"><span>${esc(a.text)}</span><input id="veh_${i}" placeholder="Госномер тягача / прицепа"><button class="primary" data-act="ship" data-id="${a.id}" data-i="${i}">Выписать CMR</button></div>`;
+      else if (a.kind==='bank_sync') html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-act="bank_sync">Проверить выписку</button></div>`;
+      else if (a.kind==='bank_connect') html += `<div class="act"><span>${esc(a.text)}</span><button data-goto="payments">Подключить банк</button></div>`;
       else html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-act="${a.kind}" data-id="${a.id||''}">Сделать</button></div>`;
     });
     $('turn').innerHTML = html + '</div>';
@@ -383,17 +388,58 @@
       <table class="t"><tr><th>Поле</th><th>Значение</th><th>Источник</th></tr>${src.map(([k,v,s])=>`<tr><td class="note">${esc(k)}</td><td>${esc(v)}</td><td><span class="src">${esc(s)}</span></td></tr>`).join('')}</table></div>`:''}`;
   }
   function vSpecs(){ return DL() ? `<div class="panel"><h3>Спецификации к договору</h3>${specsTable()}</div>` : noDeal(); }
+  const checksHtml = cs => `<ul class="checks-list">${cs.map(c=>`<li class="${c.ok?'bank-ok':(c.required?'bank-no':'')}">${c.ok?'✓':(c.required?'✗':'·')} ${esc(c.label)}: ${esc(c.note)}</li>`).join('')}</ul>`;
+  function bankPanel(){
+    const d = DL(), myLink = (W.bank_links||{})[acting], role = myRole();
+    const supId = d.parties.supplier_id, supLink = (W.bank_links||{})[supId];
+    const B = BANK.BANKS.alatau;
+    if (role !== 'supplier') {
+      return `<div class="panel"><h3>Подтверждение оплаты банком</h3><p class="note">${supLink
+        ? `Поставщик подключил выписку ${esc(BANK.BANKS[supLink.bank].short)}. Ваш перевод будет засчитан автоматически, когда поступит на его счёт ${esc(supLink.iban)}. Отмечать оплату нужно только, чтобы указать референс.`
+        : 'Поставщик пока подтверждает поступления вручную. Когда он подключит выписку своего банка, оплата будет засчитываться автоматически.'}</p></div>`;
+    }
+    if (!myLink) {
+      const me_ = me();
+      return `<div class="panel"><h3>Банк поставщика: подтверждение оплаты по выписке</h3>
+        <p>Подключите выписку счёта, на который приходят оплаты. TWH будет сам находить поступление и сверять его со счётом: сумма, валюта, плательщик, дата, счёт из договора.</p>
+        <p class="note">В реальности: интернет-банкинг ${esc(B.short)} → раздел Business API → «Подключить» → право «Выписки» → передать client_id и client_secret в TWH. Договор банка с TWH и Система Открытого банкинга НПК для этого не нужны. Только чтение: платить TWH не может.</p>
+        <div class="row"><label>Банк<select id="bk_bank"><option value="alatau">${esc(B.short)} · ${esc(B.api)}</option></select></label>
+          <label>Счёт для поступлений<input id="bk_iban" value="${esc(me_.iban||'')}"></label>
+          <label>Режим<select id="bk_mode"><option value="sandbox">Песочница (тестовые данные)</option></select></label>
+          <button class="primary" id="bk_connect">Подключить</button></div></div>`;
+    }
+    const st = (W.bank_statements||{})[acting];
+    const payByRef = {}; d.payments.forEach(p => { if (p.bank_match) payByRef[p.bank_match.reference] = p; });
+    let stHtml = '<p class="note">Выписку ещё не запрашивали.</p>';
+    if (st) {
+      const rows = st.txns.map(t => { const p = payByRef[t.reference];
+        const res = t.direction==='DEBIT' ? '<span class="note">списание, не учитывается</span>'
+          : (p ? `<span class="bank-ok">✓ засчитано в ${esc(p.ref)}</span>` : '<span class="note">не относится к сделке</span>');
+        return `<tr><td>${esc(t.date)}</td><td>${t.direction==='CREDIT'?'приход':'расход'}</td><td>${money(t.amount,t.currency)}${t.amount_kzt?`<div class="note">${money(t.amount_kzt,'KZT')} по курсу песочницы</div>`:''}</td>
+          <td>${esc(t.counterparty.name)}<div class="note">${esc(t.counterparty.bin?('БИН '+t.counterparty.bin):(t.counterparty.account||''))}${t.counterparty.bank_bic?' · '+esc(t.counterparty.bank_bic):''}</div></td>
+          <td>${esc(t.description)}<div class="note">реф. ${esc(t.reference)}</div></td><td>${res}</td></tr>`; }).join('');
+      const open = st.results.filter(r => r.status !== 'matched' && d.payments.find(p=>p.id===r.payment_id && p.status!=='RECONCILED'));
+      const why = open.map(r => `<details class="ev"><summary>${esc(r.ref)}: ${r.status==='partial'?'пришло меньше суммы счёта':(r.status==='ambiguous'?'несколько подходящих операций, нужно выбрать вручную':'поступления пока нет')}</summary>${r.checks.length?'<div class="note">Ближайшая операция в выписке:</div>'+checksHtml(r.checks):''}</details>`).join('');
+      stHtml = `<p class="note">Последний запрос: ${esc(new Date(st.fetched_at).toLocaleString('ru-RU'))}, операций: ${st.txns.length}.</p>${why}
+        <table class="t"><tr><th>Дата</th><th></th><th>Сумма</th><th>Контрагент</th><th>Назначение</th><th>Результат</th></tr>${rows}</table>`;
+    }
+    return `<div class="panel"><h3>Выписка ${esc(BANK.BANKS[myLink.bank].short)} · ${esc(myLink.iban)}</h3>
+      <p class="note">${esc(BANK.BANKS[myLink.bank].api)} · режим: ${myLink.mode==='sandbox'?'песочница, данные тестовые':'рабочий'} · подключено ${esc(new Date(myLink.connected_at).toLocaleDateString('ru-RU'))}</p>
+      <p><button class="primary" data-act="bank_sync">Проверить выписку</button> <button id="bk_disconnect">Отключить</button></p>${stHtml}</div>`;
+  }
   function vPayments(){
     if (!DL()) return noDeal();
     const d = DL();
     if (!d.payments.length) return '<div class="panel note">Платежи появятся после согласования договора: график строится из условий оплаты RFQ.</div>';
     const c = d.deal.currency;
     const rows = d.payments.map(p => { const sp = d.specs.find(x=>x.id===p.spec_id), inv = d.invoices.find(x=>x.id===p.invoice_id);
+      const ev = p.bank_match ? `<div class="note bank-ok">✓ подтверждено выпиской ${esc(p.bank_match.bank)}, реф. ${esc(p.bank_match.reference)}</div><details class="ev"><summary>проверки</summary>${checksHtml(p.bank_match.checks)}</details>`
+        : (p.bank_reference?`<div class="note">реф. покупателя: ${esc(p.bank_reference)}</div>`:'');
       return `<tr><td>${esc(p.ref)}</td><td>№${sp.number}</td><td>${esc(p.purpose_ru)}<div class="note">${p.method==='ESCROW'?'Эскроу-счёт в банке, банк раскрывает после получения товара':(p.method==='LC'?'Аккредитив':'Банковский перевод')}</div></td>
-        <td>${money(p.amount,c)}</td><td>${esc(p.due_at||'—')}</td><td>${payPill(p.status)}${p.bank_reference?`<div class="note">реф. ${esc(p.bank_reference)}</div>`:''}</td>
+        <td>${money(p.amount,c)}</td><td>${esc(p.due_at||'—')}</td><td>${payPill(p.status)}${ev}</td>
         <td>${inv?`<button class="link" data-doc="inv" data-id="${inv.id}">${esc(inv.number)}</button>`:'<span class="note">счёт после события</span>'}</td></tr>`; }).join('');
     return `<div class="panel"><h3>Платежи · цифровой двойник</h3><p class="note">Перевод идёт между банковскими счетами сторон. TWH хранит обязательство, статус, референс и сверку со счётом.</p>
-      <table class="t"><tr><th>Платёж</th><th>Спец.</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th>Счёт</th></tr>${rows}</table></div>`;
+      <table class="t"><tr><th>Платёж</th><th>Спец.</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th>Счёт</th></tr>${rows}</table></div>${bankPanel()}`;
   }
   function vTransport(){
     if (!DL()) return noDeal();
@@ -405,7 +451,7 @@
       ${blocked.length?`<div class="panel"><h3>Почему отгрузка пока закрыта</h3>${blocked.map(x=>`<p>Спецификация №${x.sp.number}: ${esc(x.b.join(' '))}</p>`).join('')}</div>`:''}`;
   }
   function vTimeline(){
-    const items = MARKET.timeline(W).slice().reverse().map(e => `<li><span class="note">${esc(new Date(e.at).toLocaleString('ru-RU'))}</span><span class="${e.actor==='system'?'who-system':'who-supplier'}">${esc(MARKET.actorName(W, e.actor))}</span><span>${esc(e.text)}</span></li>`).join('');
+    const items = MARKET.timeline(W).slice().reverse().map(e => `<li><span class="note">${esc(new Date(e.at).toLocaleString('ru-RU'))}</span><span class="${e.actor==='system'?'who-system':(e.actor==='bank'?'who-bank':'who-supplier')}">${esc(MARKET.actorName(W, e.actor))}</span><span>${esc(e.text)}</span></li>`).join('');
     return `<div class="panel"><h3>Хронология: от регистрации до исполнения</h3><ul class="timeline">${items}</ul></div>`;
   }
 
@@ -483,6 +529,14 @@
     if (a==='confirm_payment') deal((s, role)=>DEAL.confirmPayment(s, role, id, now), 'Поступление подтверждено и сверено со счётом');
     if (a==='ship') { const v=$('veh_'+t.dataset.i).value; deal((s, role)=>DEAL.issueCMR(s, role, id, { vehicle: v }, now), 'CMR выписана, груз в пути'); }
     if (a==='deliver') deal((s, role)=>DEAL.confirmDelivery(s, role, id, now), 'Получение подтверждено');
+    if (a==='bank_sync') {
+      const link = (W.bank_links||{})[acting]; if (!link) { tab='payments'; save(); render(); return; }
+      const before = DL().payments.filter(p=>p.status==='RECONCILED').length;
+      const stmt = BANK.sandboxStatement(DL(), { supplier: MARKET.company(W, DL().parties.supplier_id), buyer: MARKET.company(W, DL().parties.buyer_id) }, link, now);
+      if (run(w => MARKET.bankSync(w, acting, stmt, now))) { const got = DL().payments.filter(p=>p.status==='RECONCILED').length - before; tab='payments'; save(); render(); toast(got ? `Банк подтвердил поступление: засчитано платежей ${got}` : 'Новых поступлений по счетам сделки нет'); }
+    }
+    if (t.id==='bk_connect') run(w => MARKET.connectBank(w, acting, { bank: $('bk_bank').value, iban: $('bk_iban').value, mode: $('bk_mode').value }, now), 'Выписка подключена. Поступления будут сверяться автоматически');
+    if (t.id==='bk_disconnect') run(w => MARKET.disconnectBank(w, acting, now), 'Выписка отключена, данные удалены');
   });
   document.body.addEventListener('change', e => {
     const t = e.target;

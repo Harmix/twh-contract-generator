@@ -3,7 +3,11 @@
  * Формат выписки — Alatau City Bank Business API, метод «Получить выписку по счету v3»
  * (business.alataucitybank.kz/jbapi/specification/specification.html).
  * Подключает сам клиент: в интернет-банкинге раздел Business API → «Подключить» →
- * client_id и client_secret передаются TWH. Договор банка с TWH и Система НПК не нужны.
+ * client_id и client_secret передаются TWH под ответственность клиента: банк это не запрещает,
+ * отдельного оформления не нужно (в новой форме договора банка будут оговорки). Договор банка
+ * с TWH и Система НПК не нужны.
+ * Выписку запрашиваем не чаще раза в минуту: банк будет ограничивать такие запросы.
+ * Поступления в выходные сейчас попадают только в выписку следующего дня.
  *
  * В браузерном демо выписка собирается локально (sandboxStatement) в том же формате,
  * что отдаёт банк. В рабочей версии её запрашивает сервер TWH в Казахстане,
@@ -22,9 +26,19 @@ const BANKS = {
     bic: 'TSESKZKA',
     api: 'Business API, выписка v3',
     docs: 'https://business.alataucitybank.kz/jbapi/specification/specification.html',
-    limit_per_min: 50
+    statement_per_min: 1, // просьба банка; общий лимит API — 50 запросов в минуту
+    weekend_note: 'Поступления в выходные банк показывает только в выписке следующего дня.'
   }
 };
+
+const STATEMENT_INTERVAL_MS = 60 * 1000;
+
+/* Сколько секунд ждать до следующего запроса выписки (0 — можно запрашивать). */
+function syncWait(lastIso, nowIso) {
+  if (!lastIso) return 0;
+  const left = STATEMENT_INTERVAL_MS - (Date.parse(nowIso) - Date.parse(lastIso));
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
 
 const DEMO_RATE_KZT = 500; // условный курс для песочницы, не рыночный
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
@@ -180,7 +194,7 @@ function sandboxStatement(deal, parties, link, now) {
   };
 }
 
-const BANK = { BANKS, DEMO_RATE_KZT, nameKey, sameName, normalize, checkTxn, match, evidence, sandboxStatement };
+const BANK = { BANKS, DEMO_RATE_KZT, STATEMENT_INTERVAL_MS, syncWait, nameKey, sameName, normalize, checkTxn, match, evidence, sandboxStatement };
 if (typeof module !== 'undefined' && module.exports) module.exports = BANK;
 if (typeof globalThis !== 'undefined') globalThis.BANK = BANK;
 })();

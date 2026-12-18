@@ -33,6 +33,7 @@
 <header class="top"><div class="top-in">
   <a class="mark" href="./"><b>TWH</b><span data-t="pageName">Deal room</span></a>
   <span class="sp"></span>
+  <a class="nav" href="../"><span class="l" data-t="toOther">Contract generator</span><span class="s" data-t="toOtherShort">Contract</span></a>
   <div class="seg" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="ru">RU</button></div>
   <button type="button" class="round" id="btn-help" aria-label="About this demo">?</button>
 </div></header>
@@ -45,7 +46,7 @@
 
 <div class="dock" id="dock" aria-hidden="true"><div class="dock-in"><span class="small" id="dockText"></span><button type="button" class="btn wide" id="dockGo"></button></div></div>
 
-<div class="modal" id="intro" hidden role="dialog" aria-modal="true" aria-labelledby="introTitle"><div class="modal-box">
+<div class="modal" id="intro" hidden role="dialog" aria-modal="false" aria-labelledby="introTitle"><div class="modal-box">
   <h2 id="introTitle"></h2>
   <div id="introText"></div>
   <div class="actions"><button type="button" class="btn" data-close-intro id="introOk"></button></div>
@@ -785,6 +786,8 @@
   /* ---------- language and page text ---------- */
   UI.add({
     pageName: ['Deal room', 'Комната сделки'],
+    toOther: ['Contract generator', 'Договор'],
+    toOtherShort: ['Contract', 'Договор'],
     introTitle: ['One deal, one step at a time', 'Одна сделка, шаг за шагом'],
     introText: [
       '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. The screen always shows the next thing to do for the company you act as, and the Acting as menu switches between them.</p><p>The companies and bank data are made up, and everything stays in this browser. The <a href="../">contract generator</a> builds the same contract on its own.</p>',

@@ -9,7 +9,7 @@
 <script src="../engine.js?v=6"></script>
 <script src="../docx.js?v=6"></script>
 <script src="../deal-engine.js?v=6"></script>
-<script src="../bank-alatau.js?v=6"></script>
+<script src="../bank-alatau.js?v=7"></script>
 <script src="../rfq-engine.js?v=6"></script>
 <style>
   :root{--bg:#f6f5f3;--panel:#fff;--ink:#1a1a1a;--muted:#6b6b6b;--line:#e2e0dc;
@@ -402,7 +402,7 @@
       const me_ = me();
       return `<div class="panel"><h3>Банк поставщика: подтверждение оплаты по выписке</h3>
         <p>Подключите выписку счёта, на который приходят оплаты. TWH будет сам находить поступление и сверять его со счётом: сумма, валюта, плательщик, дата, счёт из договора.</p>
-        <p class="note">В реальности: интернет-банкинг ${esc(B.short)} → раздел Business API → «Подключить» → право «Выписки» → передать client_id и client_secret в TWH. Договор банка с TWH и Система Открытого банкинга НПК для этого не нужны. Только чтение: платить TWH не может.</p>
+        <p class="note">В реальности: интернет-банкинг ${esc(B.short)} → раздел Business API → «Подключить» → право «Выписки» → передать client_id и client_secret в TWH. Ключи передаются под ответственность клиента: банк это разрешает, отдельно оформлять ничего не нужно. Договор банка с TWH и Система Открытого банкинга НПК для этого не нужны. Только чтение: платить TWH не может.</p>
         <div class="row"><label>Банк<select id="bk_bank"><option value="alatau">${esc(B.short)} · ${esc(B.api)}</option></select></label>
           <label>Счёт для поступлений<input id="bk_iban" value="${esc(me_.iban||'')}"></label>
           <label>Режим<select id="bk_mode"><option value="sandbox">Песочница (тестовые данные)</option></select></label>
@@ -420,7 +420,7 @@
           <td>${esc(t.description)}<div class="note">реф. ${esc(t.reference)}</div></td><td>${res}</td></tr>`; }).join('');
       const open = st.results.filter(r => r.status !== 'matched' && d.payments.find(p=>p.id===r.payment_id && p.status!=='RECONCILED'));
       const why = open.map(r => `<details class="ev"><summary>${esc(r.ref)}: ${r.status==='partial'?'пришло меньше суммы счёта':(r.status==='ambiguous'?'несколько подходящих операций, нужно выбрать вручную':'поступления пока нет')}</summary>${r.checks.length?'<div class="note">Ближайшая операция в выписке:</div>'+checksHtml(r.checks):''}</details>`).join('');
-      stHtml = `<p class="note">Последний запрос: ${esc(new Date(st.fetched_at).toLocaleString('ru-RU'))}, операций: ${st.txns.length}.</p>${why}
+      stHtml = `<p class="note">Последний запрос: ${esc(new Date(st.fetched_at).toLocaleString('ru-RU'))}, операций: ${st.txns.length}. ${esc(BANK.BANKS[myLink.bank].weekend_note)}</p>${why}
         <table class="t"><tr><th>Дата</th><th></th><th>Сумма</th><th>Контрагент</th><th>Назначение</th><th>Результат</th></tr>${rows}</table>`;
     }
     return `<div class="panel"><h3>Выписка ${esc(BANK.BANKS[myLink.bank].short)} · ${esc(myLink.iban)}</h3>
@@ -531,6 +531,8 @@
     if (a==='deliver') deal((s, role)=>DEAL.confirmDelivery(s, role, id, now), 'Получение подтверждено');
     if (a==='bank_sync') {
       const link = (W.bank_links||{})[acting]; if (!link) { tab='payments'; save(); render(); return; }
+      const last = ((W.bank_statements||{})[acting]||{}).fetched_at, wait = BANK.syncWait(last, now);
+      if (wait) { toast(`Банк просит запрашивать выписку не чаще раза в минуту. Повторите через ${wait} с.`, true); return; }
       const before = DL().payments.filter(p=>p.status==='RECONCILED').length;
       const stmt = BANK.sandboxStatement(DL(), { supplier: MARKET.company(W, DL().parties.supplier_id), buyer: MARKET.company(W, DL().parties.buyer_id) }, link, now);
       if (run(w => MARKET.bankSync(w, acting, stmt, now))) { const got = DL().payments.filter(p=>p.status==='RECONCILED').length - before; tab='payments'; save(); render(); toast(got ? `Банк подтвердил поступление: засчитано платежей ${got}` : 'Новых поступлений по счетам сделки нет'); }

@@ -10,49 +10,79 @@
 <script src="rules.js?v=5"></script>
 <script src="engine.js?v=5"></script>
 <script src="docx.js?v=5"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
+  /* Оформление в стиле Team Tuner. Сам договор (.doc) оформлен как раньше. */
   :root{
-    --bg:#f6f5f3; --panel:#fff; --ink:#1a1a1a; --muted:#6b6b6b;
-    --line:#e2e0dc; --accent:#1f4f3f; --warn:#8a5a00; --warn-bg:#fdf6e6;
-    --q:#2a4d7a; --q-bg:#eef3fa;
+    --ink:#292827; --soft:rgba(20,20,19,.62); --line:rgba(20,20,19,.1); --paper:#f7f5f2; --white:#fff;
+    --night:#141312; --card:#1e1d1b; --cardline:rgba(255,255,255,.1); --moon:#f4f1ea; --moondim:rgba(244,241,234,.6);
+    --amber:#f5b544; --band:#fbefd6; --ok:#2f9e8c; --bad:#e0603f;
+    --sans:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+    --shadow:0 1px 2px rgba(20,20,19,.06),0 12px 40px rgba(20,20,19,.08);
+    --ease:cubic-bezier(.2,.8,.2,1);
+    /* старые имена, на случай если где-то остались */
+    --bg:var(--paper); --panel:var(--white); --muted:var(--soft); --accent:var(--ink);
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);
-    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  header{position:sticky;top:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--line);
-    padding:10px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.01em}
-  header .ver{color:var(--muted);font-size:12px}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font:360 16px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .fade{animation:fade .35s ease-out}
+
+  /* тёмная полоса сверху, как hero у Team Tuner */
+  header{position:sticky;top:0;z-index:10;background:var(--night);color:var(--moon);
+    min-height:64px;padding:10px max(24px,calc((100% - 1400px)/2 + 24px));display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  header h1{font:600 17px/1.2 var(--sans);margin:0;letter-spacing:-.1px;color:var(--moon)}
+  header .ver{color:var(--moondim);font-size:13px;margin-left:4px}
   header .sp{flex:1}
-  button{font:inherit;padding:7px 13px;border-radius:7px;border:1px solid var(--line);
-    background:#fff;cursor:pointer}
-  button:hover{border-color:#c9c6c0}
-  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-  button.primary:hover{background:#183c30}
-  main{display:grid;grid-template-columns:minmax(360px,440px) 1fr;gap:18px;padding:18px;align-items:start}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:16px}
-  fieldset{border:0;padding:0;margin:0 0 20px}
-  legend{font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;
-    color:var(--muted);margin-bottom:9px;padding:0}
-  label{display:block;margin-bottom:10px;font-size:13px;color:var(--muted)}
-  label span.req{color:#a33}
-  input,select,textarea{width:100%;font:inherit;padding:7px 9px;margin-top:3px;
-    border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
-  input:focus,select:focus,textarea:focus{outline:2px solid #cfe0d9;border-color:var(--accent)}
-  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
-  .check{display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;font-size:13px;color:var(--ink)}
-  .check input{width:auto;margin-top:2px}
-  .hint{font-size:12px;color:var(--muted);margin-top:-4px;margin-bottom:10px}
-  .notice{border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.45}
-  .notice.warn{background:var(--warn-bg);border:1px solid #f0dfb4;color:var(--warn)}
-  .notice.q{background:var(--q-bg);border:1px solid #d3e0ef;color:var(--q)}
+  header a.l{color:var(--moondim);text-decoration:none;font-size:15px;margin-right:6px;transition:color .2s}
+  header a.l:hover{color:var(--moon)}
+
+  button{font:500 15px var(--sans);height:40px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;
+    display:inline-flex;align-items:center;gap:8px;background:var(--white);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);
+    transition:background .2s,color .2s,box-shadow .2s,transform .12s}
+  button:hover{background:rgba(20,20,19,.04)}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--ink);color:#fff;box-shadow:none}
+  button.primary:hover{background:#000}
+  header button{background:transparent;color:var(--moon);box-shadow:inset 0 0 0 1px var(--cardline)}
+  header button:hover{background:rgba(255,255,255,.08)}
+  header button.primary{background:var(--moon);color:var(--night)}
+  header button.primary:hover{background:#fff}
+
+  main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;gap:24px;padding:28px max(24px,calc((100% - 1400px)/2 + 24px)) 64px;align-items:start}
+  main>section{animation:fade .35s ease-out}
+  .panel{background:var(--white);border-radius:16px;box-shadow:var(--shadow);padding:24px}
+  fieldset{border:0;padding:0;margin:0 0 26px}
+  fieldset:last-child{margin-bottom:0}
+  legend{font-weight:500;font-size:13px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--soft);margin-bottom:12px;padding:0}
+  label{display:block;margin-bottom:12px;font-size:14px;color:var(--soft)}
+  label span.req{color:var(--bad)}
+  input,select,textarea{width:100%;font:400 15px/1.4 var(--sans);padding:9px 12px;margin-top:5px;
+    border:1px solid rgba(20,20,19,.14);border-radius:10px;background:var(--white);color:var(--ink);
+    transition:border-color .2s,box-shadow .2s,background .2s}
+  input,select{height:42px}
+  input:hover,select:hover,textarea:hover{border-color:rgba(20,20,19,.28)}
+  input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 3px rgba(20,20,19,.08)}
+  input[type=checkbox]{accent-color:var(--ink);height:auto}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .check{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px;font-size:15px;color:var(--ink)}
+  .check input{width:auto;margin-top:4px}
+  .hint{font-size:13px;color:var(--soft);margin-top:-6px;margin-bottom:12px}
+  .notice{border-radius:12px;padding:12px 16px;margin-bottom:10px;font-size:15px;line-height:1.45}
+  .notice.warn{background:var(--band);color:#7a4f00}
+  .notice.q{background:var(--white);color:var(--ink);box-shadow:inset 3px 0 0 var(--ink),var(--shadow)}
   .notice b{font-weight:600}
-  .derived{font-size:13px;background:#f2f5f3;border:1px solid #dde6e1;border-radius:8px;padding:10px 12px;margin-bottom:14px}
-  .derived div{margin:3px 0}
-  .derived .k{color:var(--muted)}
-  .doc{background:#fff;border:1px solid var(--line);border-radius:11px;padding:34px 40px;
-    font-family:Georgia,"Times New Roman",serif;font-size:14px;line-height:1.55;max-width:940px}
+  .derived{font-size:15px;background:var(--night);color:var(--moon);border-radius:16px;padding:18px 22px;margin-bottom:20px}
+  .derived div{margin:4px 0}
+  .derived .k{color:var(--moondim)}
+  .derived .excluded{color:var(--moondim)}
+  /* сам документ: шрифты и отступы прежние, поменялась только рамка */
+  .doc{background:#fff;border:0;border-radius:16px;box-shadow:var(--shadow);padding:34px 40px;
+    font-family:Georgia,"Times New Roman",serif;font-size:14px;line-height:1.55;max-width:940px;transition:opacity .2s}
   .doc h2.title{text-align:center;font-size:17px;margin:0 0 4px}
   .doc h3{font-size:14px;margin:22px 0 7px;font-weight:700}
   .doc p{margin:0 0 9px;text-align:justify}
@@ -62,13 +92,29 @@
   .doc td:first-child{color:#555;width:34%}
   .doc table.grid td:first-child{width:auto}
   .doc hr.pb{border:0;border-top:1px dashed #cfcdc8;margin:26px 0}
-  .excluded{font-size:12px;color:var(--muted);margin-top:-6px}
+  .excluded{font-size:13px;color:var(--soft);margin-top:6px}
   @media (max-width:1000px){main{grid-template-columns:1fr}}
+  @media (max-width:720px){
+    header{padding:10px 16px;gap:8px}
+    header h1{width:100%;font-size:16px}
+    header .ver{display:none}
+    header .sp{display:none}
+    header button{height:36px;padding:0 12px;font-size:14px}
+    main{padding:16px 12px 48px;gap:16px}
+    .panel{padding:18px}
+    .row3{grid-template-columns:1fr 1fr}
+    .doc{padding:22px 18px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
   @media print{
     header,.panel.form,.notice,.derived{display:none!important}
     body{background:#fff}
     main{display:block;padding:0}
-    .doc{border:0;border-radius:0;padding:0;max-width:none}
+    main>section{animation:none}
+    .doc{border:0;border-radius:0;padding:0;max-width:none;box-shadow:none}
     .doc hr.pb{border:0;page-break-after:always;margin:0}
   }
 </style>
@@ -79,7 +125,7 @@
   <h1>TWH — генератор договора поставки</h1>
   <span class="ver">шаблон v1.1 · прототип 0.1</span>
   <span class="sp"></span>
-  <a href="deal/" style="font-size:13px;color:#1f4f3f">Сделка целиком →</a>
+  <a class="l" href="deal/">Сделка целиком →</a>
   <button id="btn-example">Заполнить примером</button>
   <button id="btn-en">EN текст: вкл</button>
   <button id="btn-print">Печать / PDF</button>
@@ -206,6 +252,10 @@
 (function(){
   const $ = id => document.getElementById(id);
   let showEn = true;
+  // Плавное появление нового содержимого, как в Team Tuner.
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fadeIn = el => { if (reduced || !el) return; el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade'); };
+  let lastNotices = '';
 
   const FIELDS = ['contract_year','contract_seq','date','place',
     'supplier_name','supplier_country','supplier_reg','supplier_rep','supplier_basis','supplier_address','supplier_bank','supplier_iban','supplier_swift',
@@ -298,6 +348,7 @@
     for (const w of d.warnings) notices.push(`<div class="notice warn"><b>Проверьте:</b> ${esc(w)}</div>`);
     for (const q of d.questions) notices.push(`<div class="notice q"><b>Открытый вопрос:</b> ${esc(q.text)}</div>`);
     $('notices').innerHTML = notices.join('');
+    if (notices.join('') !== lastNotices) { lastNotices = notices.join(''); fadeIn($('notices')); }
 
     $('derived').innerHTML = `
       <div><span class="k">Номер:</span> ${esc(built.number)}</div>
@@ -339,7 +390,7 @@
   $('btn-en').addEventListener('click', () => {
     showEn = !showEn;
     $('btn-en').textContent = 'EN текст: ' + (showEn ? 'вкл' : 'выкл');
-    render();
+    render(); fadeIn($('doc'));
   });
 
   const EXAMPLE = {
@@ -366,6 +417,7 @@
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
     }
     refreshHs(); $('hs_code_pick').value = EXAMPLE.hs_code; render();
+    fadeIn($('derived')); fadeIn($('doc'));
   });
 
   if (!$('date').value) $('date').value = new Date().toISOString().slice(0,10);

@@ -1,4 +1,4 @@
--- TWH · схема базы для пилота (Neon Postgres). Идемпотентна: можно запускать повторно.
+-- TWH, схема базы для пилота (Neon Postgres). Идемпотентна: можно запускать повторно.
 -- Общая, без привязки к конкретному заводу: поля под шаблоны завода добавим,
 -- когда придут шаблон договора, документы партии и реквизиты.
 
@@ -65,3 +65,33 @@ create table if not exists events (
 create index if not exists documents_deal_idx on documents(deal_id);
 create index if not exists messages_deal_idx  on messages(deal_id);
 create index if not exists events_deal_idx    on events(deal_id, at);
+
+-- Демо-аккаунты комнаты сделки (deal/). Только новые таблицы с префиксом twh_demo_,
+-- пилотные таблицы выше не трогаются. Рабочее пространство демо хранится одним JSON,
+-- движки считают в браузере, сервер только хранит и выдаёт версии.
+create table if not exists twh_demo_accounts (
+  id          uuid primary key default gen_random_uuid(),
+  email       text not null unique check (email = lower(email)),
+  name        text not null default '',
+  company_id  text not null default '',          -- id компании внутри рабочего пространства (co1, co5 ...)
+  company     jsonb not null default '{}',       -- данные регистрации, чтобы вернуть компанию после сброса демо
+  pass_hash   text,                              -- scrypt, у демо-аккаунтов пароля нет
+  is_demo     boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists twh_demo_sessions (
+  token_hash  text primary key,                  -- sha256 от случайного токена, сам токен хранит только вкладка
+  account_id  uuid not null references twh_demo_accounts(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null default now() + interval '30 days'
+);
+
+create index if not exists twh_demo_sessions_account_idx on twh_demo_sessions(account_id);
+
+create table if not exists twh_demo_workspace (
+  id          text primary key,                  -- 'main'
+  version     int  not null default 1,
+  data        jsonb not null,
+  updated_at  timestamptz not null default now()
+);

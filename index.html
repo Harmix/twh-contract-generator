@@ -13,75 +13,107 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  /* Оформление в стиле Team Tuner. Сам договор (.doc) оформлен как раньше. */
+  /* Белый холст, почти чёрный текст, тонкие линии, цветные блоки вместо теней.
+     Заголовки не жирнее 500. Сам договор (.doc) оформлен как раньше. */
   :root{
-    --ink:#292827; --soft:rgba(20,20,19,.62); --line:rgba(20,20,19,.1); --paper:#f7f5f2; --white:#fff;
-    --night:#141312; --card:#1e1d1b; --cardline:rgba(255,255,255,.1); --moon:#f4f1ea; --moondim:rgba(244,241,234,.6);
-    --amber:#f5b544; --band:#fbefd6; --ok:#2f9e8c; --bad:#e0603f;
+    --ink:#292827; --body:#3a3936; --soft:#6f6c67; --line:#e4e1dc; --line-strong:#c9c5be;
+    --paper:#f7f5f2; --white:#fff; --band:#fbefd6; --amber:#f5b544; --focus:#b97a10;
+    --ok:#2f7d6e; --bad:#b4472a;
     --sans:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
-    --shadow:0 1px 2px rgba(20,20,19,.06),0 12px 40px rgba(20,20,19,.08);
-    --ease:cubic-bezier(.2,.8,.2,1);
-    /* старые имена, на случай если где-то остались */
-    --bg:var(--paper); --panel:var(--white); --muted:var(--soft); --accent:var(--ink);
+    --ease:cubic-bezier(.2,.8,.2,1); --fast:150ms;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   html{scroll-behavior:smooth}
-  body{margin:0;background:var(--paper);color:var(--ink);font:360 16px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
-  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-  .fade{animation:fade .35s ease-out}
+  body{margin:0;background:var(--white);color:var(--ink);font:400 15px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  b,strong,th{font-weight:500}
+  .doc b,.doc strong{font-weight:700}
 
-  /* тёмная полоса сверху, как hero у Team Tuner */
-  header{position:sticky;top:0;z-index:10;background:var(--night);color:var(--moon);
-    min-height:64px;padding:10px max(24px,calc((100% - 1400px)/2 + 24px));display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  header h1{font:600 17px/1.2 var(--sans);margin:0;letter-spacing:-.1px;color:var(--moon)}
-  header .ver{color:var(--moondim);font-size:13px;margin-left:4px}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes in-fwd{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes in-back{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+  .fade{animation:in .2s ease-out}
+  .in-fwd{animation:in-fwd .22s var(--ease)}
+  .in-back{animation:in-back .22s var(--ease)}
+
+  /* верхняя строка */
+  header{position:sticky;top:0;z-index:10;background:var(--white);border-bottom:1px solid var(--line);
+    height:56px;padding:0 max(24px,calc((100% - 1400px)/2 + 24px));display:flex;gap:8px;align-items:center}
+  header h1{font:500 16px/1 var(--sans);margin:0}
+  header .ver{color:var(--soft);font-size:13px;margin-left:6px}
   header .sp{flex:1}
-  header a.l{color:var(--moondim);text-decoration:none;font-size:15px;margin-right:6px;transition:color .2s}
-  header a.l:hover{color:var(--moon)}
+  header a.l{color:var(--soft);text-decoration:none;font-size:14px;margin-right:8px;transition:color var(--fast)}
+  header a.l:hover{color:var(--ink)}
 
-  button{font:500 15px var(--sans);height:40px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;
-    display:inline-flex;align-items:center;gap:8px;background:var(--white);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);
-    transition:background .2s,color .2s,box-shadow .2s,transform .12s}
-  button:hover{background:rgba(20,20,19,.04)}
+  button{font:500 15px var(--sans);height:44px;padding:0 18px;border-radius:10px;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;
+    background:var(--white);color:var(--ink);border:1px solid var(--line);
+    transition:background var(--fast),border-color var(--fast),color var(--fast),transform 120ms}
+  button:hover{border-color:var(--line-strong)}
   button:active{transform:translateY(1px)}
-  button.primary{background:var(--ink);color:#fff;box-shadow:none}
-  button.primary:hover{background:#000}
-  header button{background:transparent;color:var(--moon);box-shadow:inset 0 0 0 1px var(--cardline)}
-  header button:hover{background:rgba(255,255,255,.08)}
-  header button.primary{background:var(--moon);color:var(--night)}
-  header button.primary:hover{background:#fff}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  button.primary:hover{background:#000;border-color:#000}
+  button.busy{cursor:progress}
+  button.sm{height:34px;padding:0 12px;font-size:14px;border-radius:8px}
+  button.link{height:auto;padding:2px 0;border:0;background:none;color:var(--soft);font-weight:400;font-size:14px;
+    text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+  button.link:hover{color:var(--ink);text-decoration-color:var(--ink)}
+  button.link.armed{color:var(--bad);text-decoration-color:var(--bad)}
 
-  main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;gap:24px;padding:28px max(24px,calc((100% - 1400px)/2 + 24px)) 64px;align-items:start}
-  main>section{animation:fade .35s ease-out}
-  .panel{background:var(--white);border-radius:16px;box-shadow:var(--shadow);padding:24px}
-  fieldset{border:0;padding:0;margin:0 0 26px}
-  fieldset:last-child{margin-bottom:0}
-  legend{font-weight:500;font-size:13px;letter-spacing:.08em;text-transform:uppercase;
-    color:var(--soft);margin-bottom:12px;padding:0}
-  label{display:block;margin-bottom:12px;font-size:14px;color:var(--soft)}
-  label span.req{color:var(--bad)}
-  input,select,textarea{width:100%;font:400 15px/1.4 var(--sans);padding:9px 12px;margin-top:5px;
-    border:1px solid rgba(20,20,19,.14);border-radius:10px;background:var(--white);color:var(--ink);
-    transition:border-color .2s,box-shadow .2s,background .2s}
-  input,select{height:42px}
-  input:hover,select:hover,textarea:hover{border-color:rgba(20,20,19,.28)}
-  input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 3px rgba(20,20,19,.08)}
-  input[type=checkbox]{accent-color:var(--ink);height:auto}
+  /* «работаю»: четыре полоски */
+  .work{display:inline-flex;align-items:center;gap:2px;height:12px}
+  .work i{display:block;width:3px;height:4px;border-radius:1px;background:currentColor;animation:work 1s ease-in-out infinite}
+  .work i:nth-child(2){animation-delay:.15s}.work i:nth-child(3){animation-delay:.3s}.work i:nth-child(4){animation-delay:.45s}
+  @keyframes work{0%,100%{height:4px}50%{height:12px}}
+
+  main{display:grid;grid-template-columns:minmax(340px,420px) 1fr;gap:48px;align-items:start;
+    padding:32px max(24px,calc((100% - 1400px)/2 + 24px)) 72px}
+
+  /* анкета: один раздел за раз */
+  .ask{position:sticky;top:80px;max-height:calc(100vh - 104px);overflow:auto;padding:2px 4px 4px 2px;scrollbar-width:thin}
+  .ask-top{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+  .count{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+  .ask-top .sp{flex:1}
+  .step h2{font:400 28px/1.15 var(--sans);letter-spacing:-.4px;margin:0 0 20px}
+  .step h2.tight{margin-bottom:6px}
+  .step .help{margin:0 0 20px;color:var(--soft);font-size:14px}
+  label{display:block;margin-bottom:14px;font-size:14px;font-weight:500;color:var(--body);letter-spacing:.1px}
+  input,select,textarea{display:block;width:100%;font:400 15px/1.4 var(--sans);padding:0 14px;margin-top:6px;
+    border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);
+    transition:border-color var(--fast),background var(--fast)}
+  input,select{height:44px}
+  textarea{padding:10px 14px;resize:vertical}
+  input:hover,select:hover,textarea:hover{border-color:var(--line-strong)}
+  input:focus,select:focus,textarea:focus{outline:0;border-color:var(--focus)}
+  input[type=checkbox]{display:inline-block;flex:none;width:auto;height:auto;margin:3px 0 0;accent-color:var(--ink)}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
-  .check{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px;font-size:15px;color:var(--ink)}
-  .check input{width:auto;margin-top:4px}
-  .hint{font-size:13px;color:var(--soft);margin-top:-6px;margin-bottom:12px}
-  .notice{border-radius:12px;padding:12px 16px;margin-bottom:10px;font-size:15px;line-height:1.45}
-  .notice.warn{background:var(--band);color:#7a4f00}
-  .notice.q{background:var(--white);color:var(--ink);box-shadow:inset 3px 0 0 var(--ink),var(--shadow)}
-  .notice b{font-weight:600}
-  .derived{font-size:15px;background:var(--night);color:var(--moon);border-radius:16px;padding:18px 22px;margin-bottom:20px}
-  .derived div{margin:4px 0}
-  .derived .k{color:var(--moondim)}
-  .derived .excluded{color:var(--moondim)}
+  .check{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;font-size:15px;font-weight:400;color:var(--ink);cursor:pointer}
+  .hint{font-size:13px;color:var(--soft);margin:-6px 0 14px}
+  .hint:empty{display:none}
+  .nav{display:flex;gap:8px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+  .nav .sp{flex:1}
+
+  /* справа: что получилось */
+  .notice{border-radius:10px;padding:12px 16px;margin-bottom:8px;font-size:14px;line-height:1.45}
+  .notice.warn{background:var(--band)}
+  .notice.q{border:1px solid var(--line)}
+  .notice b{font-weight:500}
+  .derived{background:var(--paper);border-radius:10px;padding:16px 20px;margin:0 0 16px;font-size:14px}
+  .derived .main{display:flex;gap:32px;flex-wrap:wrap;align-items:baseline}
+  .derived .k{display:block;font-size:13px;color:var(--soft)}
+  .derived .v{font:400 20px/1.3 var(--sans);letter-spacing:-.2px;font-variant-numeric:tabular-nums}
+  .derived .words{font-size:13px;color:var(--soft);margin-top:2px}
+  .derived details{margin-top:10px}
+  .derived details div{margin:3px 0}
+  .derived details .k{display:inline;font-size:14px}
+  summary{cursor:pointer;font-size:14px;color:var(--soft);width:fit-content;transition:color var(--fast)}
+  summary:hover{color:var(--ink)}
+  details[open]>summary~*{animation:in .2s ease-out}
+  .excluded{font-size:13px;color:var(--soft);margin-top:6px}
   /* сам документ: шрифты и отступы прежние, поменялась только рамка */
-  .doc{background:#fff;border:0;border-radius:16px;box-shadow:var(--shadow);padding:34px 40px;
+  .doc{background:#fff;border:1px solid var(--line);border-radius:10px;padding:34px 40px;
     font-family:Georgia,"Times New Roman",serif;font-size:14px;line-height:1.55;max-width:940px;transition:opacity .2s}
   .doc h2.title{text-align:center;font-size:17px;margin:0 0 4px}
   .doc h3{font-size:14px;margin:22px 0 7px;font-weight:700}
@@ -92,16 +124,18 @@
   .doc td:first-child{color:#555;width:34%}
   .doc table.grid td:first-child{width:auto}
   .doc hr.pb{border:0;border-top:1px dashed #cfcdc8;margin:26px 0}
-  .excluded{font-size:13px;color:var(--soft);margin-top:6px}
-  @media (max-width:1000px){main{grid-template-columns:1fr}}
+
+  @media (max-width:1000px){
+    main{grid-template-columns:1fr;gap:32px}
+    .ask{position:static;max-height:none;overflow:visible}
+  }
+  @media (max-height:640px){.ask{position:static;max-height:none;overflow:visible}}
   @media (max-width:720px){
-    header{padding:10px 16px;gap:8px}
-    header h1{width:100%;font-size:16px}
-    header .ver{display:none}
-    header .sp{display:none}
-    header button{height:36px;padding:0 12px;font-size:14px}
-    main{padding:16px 12px 48px;gap:16px}
-    .panel{padding:18px}
+    header{padding:0 12px;gap:6px}
+    header .ver,header a.l,#btn-print{display:none}
+    header h1{font-size:15px}
+    main{padding:20px 16px 48px}
+    .step h2{font-size:24px}
     .row3{grid-template-columns:1fr 1fr}
     .doc{padding:22px 18px}
   }
@@ -110,11 +144,10 @@
     *,*::before,*::after{animation:none!important;transition:none!important}
   }
   @media print{
-    header,.panel.form,.notice,.derived{display:none!important}
+    header,.ask,.notice,.derived{display:none!important}
     body{background:#fff}
     main{display:block;padding:0}
-    main>section{animation:none}
-    .doc{border:0;border-radius:0;padding:0;max-width:none;box-shadow:none}
+    .doc{border:0;border-radius:0;padding:0;max-width:none}
     .doc hr.pb{border:0;page-break-after:always;margin:0}
   }
 </style>
@@ -122,31 +155,37 @@
 <body>
 
 <header>
-  <h1>TWH — генератор договора поставки</h1>
-  <span class="ver">шаблон v1.1 · прототип 0.1</span>
+  <h1>Договор поставки</h1>
+  <span class="ver">шаблон v1.1</span>
   <span class="sp"></span>
-  <a class="l" href="deal/">Сделка целиком →</a>
-  <button id="btn-example">Заполнить примером</button>
-  <button id="btn-en">EN текст: вкл</button>
-  <button id="btn-print">Печать / PDF</button>
-  <button id="btn-docx" class="primary">Скачать DOCX</button>
+  <a class="l" href="deal/">Сделка целиком</a>
+  <button id="btn-en" class="sm">EN текст: вкл</button>
+  <button id="btn-print" class="sm">Печать / PDF</button>
+  <button id="btn-docx" class="sm primary">Скачать DOCX</button>
 </header>
 
 <main>
-  <section class="panel form" id="form">
+  <section class="ask" id="form">
+    <div class="ask-top">
+      <span class="count" id="stepCount">Шаг 1 из 7</span>
+      <span class="sp"></span>
+      <button class="link" id="btn-example">Заполнить примером</button>
+      <button class="link" id="btn-restart">Начать заново</button>
+    </div>
 
-    <fieldset>
-      <legend>Договор</legend>
+    <div class="step">
+      <h2>Договор</h2>
       <div class="row3">
         <label>Год<input id="contract_year" type="number" value="2026"></label>
         <label>Номер<input id="contract_seq" type="number" value="1"></label>
         <label>Дата<input id="date" type="date"></label>
       </div>
       <label>Место заключения<input id="place" value="Алматы"></label>
-    </fieldset>
+    </div>
 
-    <fieldset>
-      <legend>Поставщик (экспортёр, Казахстан)</legend>
+    <div class="step" hidden>
+      <h2 class="tight">Поставщик</h2>
+      <p class="help">Экспортёр, Казахстан</p>
       <label>Наименование<input id="supplier_name"></label>
       <div class="row">
         <label>Страна<input id="supplier_country" value="Казахстан"></label>
@@ -162,10 +201,11 @@
         <label>IBAN<input id="supplier_iban"></label>
         <label>SWIFT<input id="supplier_swift"></label>
       </div>
-    </fieldset>
+    </div>
 
-    <fieldset>
-      <legend>Покупатель (импортёр)</legend>
+    <div class="step" hidden>
+      <h2 class="tight">Покупатель</h2>
+      <p class="help">Импортёр</p>
       <label>Наименование<input id="buyer_name"></label>
       <div class="row">
         <label>Страна<input id="buyer_country"></label>
@@ -181,10 +221,10 @@
         <label>IBAN<input id="buyer_iban"></label>
         <label>SWIFT<input id="buyer_swift"></label>
       </div>
-    </fieldset>
+    </div>
 
-    <fieldset>
-      <legend>Товар</legend>
+    <div class="step" hidden>
+      <h2>Товар</h2>
       <label>Категория<select id="category"></select></label>
       <label>Наименование Товара<input id="goods_name"></label>
       <div class="row">
@@ -198,12 +238,12 @@
         <label>Цена за ед.<input id="unit_price" type="number" step="any"></label>
       </div>
       <label>Технические характеристики<textarea id="goods_specs" rows="2"></textarea></label>
-      <div class="check"><input type="checkbox" id="contains_animal_products">
-        <span>В составе есть мясо, молоко или яйца (нужен ветеринарный сертификат)</span></div>
-    </fieldset>
+      <label class="check"><input type="checkbox" id="contains_animal_products">
+        <span>В составе есть мясо, молоко или яйца (нужен ветеринарный сертификат)</span></label>
+    </div>
 
-    <fieldset>
-      <legend>Цена и оплата</legend>
+    <div class="step" hidden>
+      <h2>Цена и оплата</h2>
       <div class="row">
         <label>Валюта<select id="currency"></select></label>
         <label>НДС<select id="vat_mode"></select></label>
@@ -213,10 +253,10 @@
         <label>Условия оплаты<select id="payment_preset"></select></label>
       </div>
       <div class="hint" id="payment_note"></div>
-    </fieldset>
+    </div>
 
-    <fieldset>
-      <legend>Поставка</legend>
+    <div class="step" hidden>
+      <h2>Поставка</h2>
       <div class="row">
         <label>Направление<select id="route"></select></label>
         <label>Транспорт<select id="transport"></select></label>
@@ -225,10 +265,10 @@
       <div class="hint" id="incoterms_note"></div>
       <label id="delivery_place_label">Место поставки<input id="delivery_place"></label>
       <label>Срок поставки<input id="delivery_date" type="date"></label>
-    </fieldset>
+    </div>
 
-    <fieldset>
-      <legend>Качество</legend>
+    <div class="step" hidden>
+      <h2>Качество</h2>
       <div class="row3" id="shelf_block">
         <label>Срок годности<input id="shelf_life_value" type="number" value="12"></label>
         <label>Единица<select id="shelf_life_unit">
@@ -236,12 +276,18 @@
         <label>Остаток при отгрузке, %<input id="min_remaining_pct" type="number" value="75"></label>
       </div>
       <label id="warranty_block" style="display:none">Гарантийный срок, мес.<input id="warranty_months" type="number" value="12"></label>
-      <div class="check"><input type="checkbox" id="local_content">
-        <span>Приложить Приложение №3 (местное содержание)</span></div>
-    </fieldset>
+      <label class="check"><input type="checkbox" id="local_content">
+        <span>Приложить Приложение №3 (местное содержание)</span></label>
+    </div>
+
+    <div class="nav">
+      <button id="btn-prev">Назад</button>
+      <span class="sp"></span>
+      <button id="btn-next" class="primary">Далее</button>
+    </div>
   </section>
 
-  <section>
+  <section class="out">
     <div id="notices"></div>
     <div class="derived" id="derived"></div>
     <article class="doc" id="doc"></article>
@@ -252,7 +298,6 @@
 (function(){
   const $ = id => document.getElementById(id);
   let showEn = true;
-  // Плавное появление нового содержимого, как в Team Tuner.
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fadeIn = el => { if (reduced || !el) return; el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade'); };
   let lastNotices = '';
@@ -350,47 +395,124 @@
     $('notices').innerHTML = notices.join('');
     if (notices.join('') !== lastNotices) { lastNotices = notices.join(''); fadeIn($('notices')); }
 
+    // Главное видно сразу, остальное под «Подробнее». Открытый блок не закрывается при вводе.
+    const wasOpen = !!($('derived').querySelector('details') || {}).open;
     $('derived').innerHTML = `
-      <div><span class="k">Номер:</span> ${esc(built.number)}</div>
-      <div><span class="k">Сумма:</span> ${esc(d.total.toLocaleString('ru-RU',{minimumFractionDigits:2}))} ${esc(state.currency)} (${esc(d.totalWords.ru)})</div>
-      <div><span class="k">Документов к отгрузке:</span> ${d.documents.length}</div>
-      <div><span class="k">Страховка:</span> ${d.insuranceRequired ? 'обязательна (' + esc(state.incoterms) + ')' : 'не обязательна'}</div>
-      <div><span class="k">Растаможка ввоза:</span> ${d.importCustoms === 'none' ? 'не требуется (ЕАЭС)' : (d.importCustoms === 'supplier' ? 'Поставщик' : 'Покупатель')}</div>
-      <div><span class="k">Право / арбитраж:</span> ${esc(d.law.ru)} · ${esc(d.arbitration.ru)}</div>
-      ${d.excluded.length ? '<div class="excluded">Исключены: ' + d.excluded.map(e => esc(e.ru) + ' (' + esc(e.reason) + ')').join('; ') + '</div>' : ''}`;
+      <div class="main">
+        <div><span class="k">Номер</span><span class="v">${esc(built.number)}</span></div>
+        <div><span class="k">Сумма</span><span class="v">${esc(d.total.toLocaleString('ru-RU',{minimumFractionDigits:2}))} ${esc(state.currency)}</span></div>
+      </div>
+      <div class="words">${esc(d.totalWords.ru)}</div>
+      <details${wasOpen ? ' open' : ''}><summary>Подробнее</summary>
+        <div><span class="k">Документов к отгрузке:</span> ${d.documents.length}</div>
+        <div><span class="k">Страховка:</span> ${d.insuranceRequired ? 'обязательна (' + esc(state.incoterms) + ')' : 'не обязательна'}</div>
+        <div><span class="k">Растаможка ввоза:</span> ${d.importCustoms === 'none' ? 'не требуется (ЕАЭС)' : (d.importCustoms === 'supplier' ? 'Поставщик' : 'Покупатель')}</div>
+        <div><span class="k">Право:</span> ${esc(d.law.ru)}</div>
+        <div><span class="k">Арбитраж:</span> ${esc(d.arbitration.ru)}</div>
+        ${d.excluded.length ? '<div class="excluded">Исключены: ' + d.excluded.map(e => esc(e.ru) + ' (' + esc(e.reason) + ')').join('; ') + '</div>' : ''}
+      </details>`;
 
     $('doc').innerHTML = renderDoc(built.blocks);
     window.__lastBuild = built;
     window.__lastState = state;
   }
 
-  document.getElementById('form').addEventListener('input', render);
+  document.getElementById('form').addEventListener('input', () => { render(); persist(); });
   document.getElementById('form').addEventListener('change', e => {
     if (e.target.id === 'category') refreshHs();
-    render();
+    render(); persist();
   });
 
+  /* ---------- анкета: один раздел за раз ---------- */
+  const form = $('form');
+  const steps = [...form.querySelectorAll('.step')];
+  let step = 0;
+  const visible = el => { for (let n = el; n && n !== form; n = n.parentElement) if (n.hidden || n.style.display === 'none') return false; return true; };
+  const fieldsOf = s => [...s.querySelectorAll('input,select,textarea')].filter(visible);
+  const finePointer = !!(window.matchMedia && matchMedia('(pointer:fine)').matches);
+
+  function showStep(n, dir, focus){
+    n = Math.max(0, Math.min(steps.length - 1, n));
+    steps.forEach((s, i) => { s.hidden = i !== n; });
+    const s = steps[n];
+    if (dir && !reduced) { s.classList.remove('in-fwd', 'in-back'); void s.offsetWidth; s.classList.add(dir > 0 ? 'in-fwd' : 'in-back'); }
+    step = n;
+    $('stepCount').textContent = `Шаг ${n + 1} из ${steps.length}`;
+    $('btn-prev').style.visibility = n === 0 ? 'hidden' : '';
+    $('btn-next').textContent = n === steps.length - 1 ? 'Скачать DOCX' : 'Далее';
+    if (dir) {
+      form.scrollTop = 0;
+      if (form.getBoundingClientRect().top < 56 && form.scrollIntoView) form.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    if (focus) { const f = fieldsOf(s)[0]; if (f) f.focus({ preventScroll: true }); }
+    persist();
+  }
+  $('btn-prev').addEventListener('click', () => showStep(step - 1, -1, finePointer));
+  $('btn-next').addEventListener('click', () => {
+    if (step === steps.length - 1) downloadDocx($('btn-next'));
+    else showStep(step + 1, 1, finePointer);
+  });
+  // Enter: к следующему полю, с последнего поля раздела — к следующему разделу.
+  form.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (!t.matches || !t.matches('input,select')) return;
+    e.preventDefault();
+    const fields = fieldsOf(steps[step]);
+    const i = fields.indexOf(t);
+    if (i >= 0 && i < fields.length - 1) fields[i + 1].focus();
+    else if (step < steps.length - 1) showStep(step + 1, 1, true);
+  });
+
+  /* ---------- сохранение в браузере ---------- */
+  const SKEY = 'twh-generator-v1';
+  const ctrls = () => [...form.querySelectorAll('input[id],select[id],textarea[id]')];
+  const snapshot = () => { const v = {}; for (const el of ctrls()) v[el.id] = el.type === 'checkbox' ? el.checked : el.value; return v; };
+  function applyValues(v){
+    if (v.category != null && $('category')) { $('category').value = v.category; refreshHs(); }
+    for (const el of ctrls()){
+      if (el.id === 'category' || !(el.id in v)) continue;
+      if (el.type === 'checkbox') el.checked = !!v[el.id]; else el.value = v[el.id];
+    }
+  }
+  let saveT = 0, ready = false;
+  function saveNow(){
+    clearTimeout(saveT); saveT = 0;
+    if (!ready) return;
+    try { localStorage.setItem(SKEY, JSON.stringify({ v: snapshot(), step, showEn })); } catch(e){}
+  }
+  function persist(){ if (!ready) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+
   /* ---------- DOCX ---------- */
-  async function downloadDocx(){
+  async function downloadDocx(btn){
     if (typeof JSZip === 'undefined'){
       alert('Файл jszip.min.js не найден рядом с index.html. Положите его в ту же папку или используйте «Печать / PDF».');
       return;
     }
     const built = window.__lastBuild;
+    if (btn.classList.contains('busy')) return;
+    btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
+    btn.insertAdjacentHTML('afterbegin', '<span class="work" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
     try {
       await DOCX.download(built.blocks, showEn, built.number + '.docx');
     } catch (e) {
       alert('Не удалось собрать DOCX: ' + e.message);
+    } finally {
+      const w = btn.querySelector('.work'); if (w) w.remove();
+      btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
     }
   }
 
   /* ---------- кнопки ---------- */
-  $('btn-docx').addEventListener('click', downloadDocx);
+  $('btn-docx').addEventListener('click', () => downloadDocx($('btn-docx')));
   $('btn-print').addEventListener('click', () => window.print());
+  const enLabel = () => { $('btn-en').textContent = 'EN текст: ' + (showEn ? 'вкл' : 'выкл'); };
   $('btn-en').addEventListener('click', () => {
     showEn = !showEn;
-    $('btn-en').textContent = 'EN текст: ' + (showEn ? 'вкл' : 'выкл');
-    render(); fadeIn($('doc'));
+    enLabel();
+    render(); fadeIn($('doc')); persist();
   });
 
   const EXAMPLE = {
@@ -417,11 +539,36 @@
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
     }
     refreshHs(); $('hs_code_pick').value = EXAMPLE.hs_code; render();
-    fadeIn($('derived')); fadeIn($('doc'));
+    fadeIn($('derived')); fadeIn($('doc')); persist();
   });
 
   if (!$('date').value) $('date').value = new Date().toISOString().slice(0,10);
+  const DEFAULTS = snapshot();
+
+  // «Начать заново»: без окна подтверждения, второе нажатие в течение 3 секунд.
+  let armed = 0;
+  const restart = $('btn-restart');
+  const disarm = () => { clearTimeout(armed); armed = 0; restart.textContent = 'Начать заново'; restart.classList.remove('armed'); };
+  restart.addEventListener('click', () => {
+    if (!armed) { restart.textContent = 'Точно? Нажмите ещё раз'; restart.classList.add('armed'); armed = setTimeout(disarm, 3000); return; }
+    disarm();
+    try { localStorage.removeItem(SKEY); } catch(e){}
+    applyValues(Object.assign({}, DEFAULTS, { date: new Date().toISOString().slice(0,10) }));
+    showEn = true; enLabel();
+    render(); showStep(0, -1, false); fadeIn($('derived')); fadeIn($('doc'));
+  });
+
+  // Вернуть то, что было введено до обновления страницы.
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch(e){}
+  if (saved && saved.v) {
+    applyValues(saved.v);
+    if (typeof saved.showEn === 'boolean') showEn = saved.showEn;
+  }
+  enLabel();
   render();
+  ready = true;
+  showStep(saved && Number.isInteger(saved.step) ? saved.step : 0, 0, false);
 })();
 </script>
 </body>

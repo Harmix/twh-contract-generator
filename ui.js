@@ -248,11 +248,7 @@ function header(opts) {
   document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
   setLang(lang);
   const help = document.getElementById('btn-help');
-  if (help) help.addEventListener('click', () => modal.open());
-  if (opts && opts.introKey && !store.get(opts.introKey)) {
-    modal.open();
-    store.set(opts.introKey, '1');
-  }
+  if (help) help.addEventListener('click', e => { e.stopPropagation(); modal.isOpen() ? modal.close() : modal.open(); });
 }
 
 /* ---------- modal ---------- */
@@ -262,7 +258,6 @@ const modal = {
     if (!m) return;
     m.hidden = false;
     m.classList.remove('shut'); void m.offsetWidth; m.classList.add('show');
-    const b = m.querySelector('.btn'); if (b && finePointer) b.focus({ preventScroll: true });
   },
   close() {
     const m = document.getElementById('intro');
@@ -270,13 +265,15 @@ const modal = {
     m.classList.remove('show');
     if (reduced) { m.hidden = true; return; }
     m.classList.add('shut');
-    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 200);
-  }
+    setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 300);
+  },
+  isOpen() { const m = document.getElementById('intro'); return !!(m && !m.hidden && m.classList.contains('show')); }
 };
 document.addEventListener('click', e => {
   const m = document.getElementById('intro');
   if (!m || m.hidden) return;
-  if (e.target === m || (e.target.closest && e.target.closest('[data-close-intro]'))) modal.close();
+  const inBox = e.target.closest && e.target.closest('.modal-box');
+  if (!inBox || e.target.closest('[data-close-intro]')) modal.close();
 });
 
 /* ---------- full-screen sheet for documents ---------- */
@@ -300,7 +297,7 @@ const sheet = {
     s.classList.remove('show');
     document.body.classList.remove('locked');
     if (reduced) { s.hidden = true; return; }
-    setTimeout(() => { if (!s.classList.contains('show')) s.hidden = true; }, 260);
+    setTimeout(() => { if (!s.classList.contains('show')) s.hidden = true; }, 340);
   },
   isOpen() { const s = document.getElementById('sheet'); return !!(s && !s.hidden && s.classList.contains('show')); }
 };
@@ -366,7 +363,7 @@ function toast(msg, bad) {
   void el.offsetWidth;
   el.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 200); }, bad ? 7000 : 3200);
+  toast._t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 340); }, bad ? 6000 : 2800);
 }
 
 /* ---------- second click confirms (no confirm() dialogs) ---------- */

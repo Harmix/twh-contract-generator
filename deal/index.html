@@ -17,7 +17,7 @@
 <link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TradingWays Hub","applicationCategory":"BusinessApplication","operatingSystem":"Web browser","url":"https://twh-contract-generator.vercel.app/deal/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/Harmix/twh-contract-generator","description":"A deal room demo for B2B food trade between Kazakhstan and Uzbekistan: catalog, request for quotation, scored supplier matching, offers, a Russian and English supply contract, specifications, invoices, payment checks against a bank statement in the format of Alatau City Bank's Business API with generated sandbox data, and CMR transport documents."}</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What happens in the TWH deal room?","acceptedAnswer":{"@type":"Answer","text":"One whole deal between a buyer in Uzbekistan and suppliers in Kazakhstan. The buyer picks products and sends a request for quotation, the system scores the suppliers that carry those products, a supplier sends an offer, and accepting it creates the contract and the first specification without typing anything twice."}},{"@type":"Question","name":"How are suppliers matched?","acceptedAnswer":{"@type":"Answer","text":"Each supplier gets a score out of 100 from six factors: whether it carries every item, the certificates the buyer asked for, lead time against the delivery date, catalog price against the target price, minimum order, and experience on the route. The buyer sees why each supplier got its score."}},{"@type":"Question","name":"How does the bank check work?","acceptedAnswer":{"@type":"Answer","text":"The supplier connects a bank statement in the format of Alatau City Bank's Business API. In the demo the statement is generated sandbox data. Incoming transfers are matched to invoices by account, currency, amount, payer and date, and TWH never holds or moves money."}},{"@type":"Question","name":"Is the data real?","acceptedAnswer":{"@type":"Answer","text":"No. All demo data is made up, and everything you do is saved only in your browser."}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What happens in the TWH deal room?","acceptedAnswer":{"@type":"Answer","text":"One whole deal between a buyer in Uzbekistan and suppliers in Kazakhstan. The buyer picks products and sends a request for quotation, the system scores the suppliers that carry those products, a supplier sends an offer, and accepting it creates the contract and the first specification without typing anything twice."}},{"@type":"Question","name":"How are suppliers matched?","acceptedAnswer":{"@type":"Answer","text":"Each supplier gets a score out of 100 from six factors: whether it carries every item, the certificates the buyer asked for, lead time against the delivery date, catalog price against the target price, minimum order, and experience on the route. The buyer sees why each supplier got its score."}},{"@type":"Question","name":"How does the bank check work?","acceptedAnswer":{"@type":"Answer","text":"The supplier connects a bank statement in the format of Alatau City Bank's Business API. In the demo the statement is generated sandbox data. Incoming transfers are matched to invoices by account, currency, amount, payer and date, and TWH never holds or moves money."}},{"@type":"Question","name":"Is the data real?","acceptedAnswer":{"@type":"Answer","text":"No. All demo data is made up. Each browser tab signs in as one demo company or an account you create, so two tabs can show the buyer and the supplier side by side. Without the server the demo runs only in your browser."}}]}</script>
 <script src="../jszip.min.js?v=6"></script>
 <script src="../rules.js?v=6"></script>
 <script src="../engine.js?v=6"></script>
@@ -25,8 +25,10 @@
 <script src="../deal-engine.js?v=6"></script>
 <script src="../bank-alatau.js?v=7"></script>
 <script src="../rfq-engine.js?v=6"></script>
-<script src="../ui.js?v=8"></script>
-<link rel="stylesheet" href="../ui.css?v=8">
+<script src="../ui.js?v=9"></script>
+<script src="seed.js?v=1"></script>
+<script src="api.js?v=1"></script>
+<link rel="stylesheet" href="../ui.css?v=9">
 </head>
 <body>
 
@@ -34,6 +36,7 @@
   <a class="mark" href="./"><b>TWH</b><span data-t="pageName">Deal room</span></a>
   <span class="sp"></span>
   <a class="nav" href="../"><span class="l" data-t="toOther">Contract generator</span><span class="s" data-t="toOtherShort">Contract</span></a>
+  <div class="acct" id="acct" hidden></div>
   <div class="seg" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="ru">RU</button></div>
   <button type="button" class="round" id="btn-help" aria-label="About this demo">?</button>
 </div></header>
@@ -56,6 +59,10 @@
   <div class="sheet-head"><div class="sheet-head-in"><span class="sheet-title"></span><button type="button" class="round sheet-x" aria-label="Close">&#x2715;</button></div></div>
   <div class="sheet-body"><div class="sheet-in"><button type="button" class="btn btn-secondary sheet-docx" id="sheetDocx"></button><div class="doc sheet-doc" id="sheetDoc"></div></div></div>
 </div>
+<div class="modal menu" id="menu" hidden role="dialog" aria-modal="false" aria-label="Account"><div class="modal-box">
+  <div id="menuText"></div>
+  <div class="actions"><button type="button" class="btn" id="signOut">Sign out</button></div>
+</div></div>
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script>
@@ -73,66 +80,82 @@
   const when = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString(P('en-US', 'ru-RU'), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const days = k => P(Number(k) === 1 ? '1 day' : k + ' days', k + ' дн.');
 
-  /* Demo data, made up. BIN and IBAN only have the right format. */
-  const SEED = { companies: [
-    { role:'supplier', name:'ТОО «Кондитерский дом Алатау»', country:'Казахстан', reg:'041240004821', email:'sales@alatau-demo.kz', city:'Алматы',
-      rep:'Ахметов А.К., директор', address:'г. Алматы, ул. Розыбакиева 247', bank:'АО «Alatau City Bank»', iban:'KZ123456789012345678', swift:'TSESKZKA',
-      certs:['eaeu_decl','quality_cert','gost'], export_to:['UZ','KG','RU'], lead_time_days:12,
-      products:[
-        { name:'Вафли сахарные «Артек»', description:'Вафли с жировой начинкой, короб 5 кг', hs:'1905.32', unit:'кг', price:2.35, moq:2000, packaging:'Гофротара (картон), 5 кг', shelf_life_months:9, standard:'СТ РК 1183-2003' },
-        { name:'Печенье сахарное «Юбилейное»', description:'Сахарное печенье, короб 4 кг', hs:'1905.31', unit:'кг', price:1.90, moq:1000, packaging:'Гофротара (картон), 4 кг', shelf_life_months:6, standard:'ГОСТ 24901-2014' },
-        { name:'Пряники «Тульские» с начинкой', description:'Печатные пряники с повидлом, короб 3 кг', hs:'1905.90.20', unit:'кг', price:2.10, moq:1000, packaging:'Гофротара (картон), 3 кг', shelf_life_months:4, standard:'ГОСТ 15810-2014' } ] },
-    { role:'supplier', name:'ТОО «Тараз Тәтті»', country:'Казахстан', reg:'150540011223', email:'export@taraz-demo.kz', city:'Тараз',
-      rep:'Сейткали Н.Б., директор', address:'г. Тараз, пр. Жамбыла 12', bank:'АО «Bank RBK»', iban:'KZ556010002000654321', swift:'KINCKZKA',
-      certs:['eaeu_decl','quality_cert','halal'], export_to:['UZ','TJ'], lead_time_days:20,
-      products:[
-        { name:'Вафли «Тараз» с какао', description:'Вафли с какао-начинкой, короб 4 кг', hs:'1905.32', unit:'кг', price:2.15, moq:5000, packaging:'Гофротара (картон), 4 кг', shelf_life_months:8, standard:'СТ РК 1183-2003' },
-        { name:'Печенье овсяное', description:'Овсяное печенье, короб 3 кг', hs:'1905.31', unit:'кг', price:1.80, moq:3000, packaging:'Гофротара (картон), 3 кг', shelf_life_months:5, standard:'ГОСТ 24901-2014' } ] },
-    { role:'supplier', name:'ТОО «Шымкент Кондитер»', country:'Казахстан', reg:'090340012345', email:'info@shymkent-demo.kz', city:'Шымкент',
-      rep:'Абенов Е.С., директор', address:'г. Шымкент, ул. Байтурсынова 5', bank:'АО «ForteBank»', iban:'KZ986010002000123456', swift:'IRTYKZKA',
-      certs:['eaeu_decl','halal','iso22000'], export_to:[], lead_time_days:45,
-      products:[
-        { name:'Вафельные трубочки со сгущёнкой', description:'Трубочки в индивидуальной упаковке, короб 2,5 кг', hs:'1905.32', unit:'кг', price:3.40, moq:500, packaging:'Гофротара (картон), 2,5 кг', shelf_life_months:6, standard:'СТ РК 1183-2003' } ] },
-    { role:'buyer', name:'ООО «Торговый дом Восток»', country:'Узбекистан', reg:'ИНН 302456789', email:'buy@vostok-demo.uz',
-      rep:'Каримов Ш.Р., генеральный директор', address:'г. Ташкент, ул. Амира Темура 15', bank:'АКБ «Ипотека-банк»', iban:'UZ987654321098765432', swift:'IPTBUZ22' }
-  ] };
+  const SEED = window.TWH_SEED;
 
-  /* ---------- state, saved in this browser ----------
+  /* ---------- state ----------
      W is the engine workspace. drafts holds every typed value until its form is sent.
-     ui is the screen: home, a flow step, the deal file or one of its sections. */
-  const load = () => { try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch(e){ return null; } };
-  const saved = load();
-  const okSaved = !!(saved && saved.W && saved.W.v === 4);
-  let W = okSaved ? saved.W : MARKET.createWorkspace(SEED, nowIso());
-  let acting = (okSaved && saved.acting && MARKET.company(W, saved.acting)) ? saved.acting : W.companies.find(c => c.role === 'buyer').id;
-  let basket = (okSaved && saved.basket) || [];
-  let drafts = (okSaved && saved.drafts) || {};
-  let ui = (okSaved && saved.ui && saved.ui.screen) ? saved.ui : { screen: 'home' };
+     ui is the screen: home, a flow step, the deal file or one of its sections.
+     Two modes. Live: the server keeps the workspace and the accounts, this tab is signed in
+     as one company (deal/api.js), and drafts, basket and screen are saved in this browser per
+     account. Local: no server (file://, a static server, tests), everything stays in this
+     browser as before and the header switches the company you act as. */
+  const LIVE = { on: false, ready: false };
+  let account = null, version = 0, demoList = [];
+  let W = null, acting = null, basket = [], drafts = {}, ui = { screen: 'home' };
+  const secret = { pass: '' };          // the password being typed: memory only, never saved
+  const acctKey = () => 'twh-account-v1:' + (account ? account.id : 'guest');
+  const load = k => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch(e){ return null; } };
   let saveT = 0;
-  const save = () => { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ W, acting, basket, drafts, ui })); } catch(e){} };
+  const save = () => {
+    clearTimeout(saveT);
+    if (!LIVE.ready) return;
+    try {
+      if (LIVE.on) localStorage.setItem(acctKey(), JSON.stringify({ basket, drafts, ui }));
+      else localStorage.setItem(KEY, JSON.stringify({ W, acting, basket, drafts, ui }));
+    } catch(e){}
+  };
   const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 250); };
   window.addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+  function startLocal(){
+    const saved = load(KEY);
+    const okSaved = !!(saved && saved.W && saved.W.v === 4);
+    W = okSaved ? saved.W : MARKET.createWorkspace(SEED, nowIso());
+    acting = (okSaved && saved.acting && MARKET.company(W, saved.acting)) ? saved.acting : W.companies.find(c => c.role === 'buyer').id;
+    basket = (okSaved && saved.basket) || [];
+    drafts = (okSaved && saved.drafts) || {};
+    ui = (okSaved && saved.ui && saved.ui.screen) ? saved.ui : { screen: 'home' };
+    LIVE.on = false; LIVE.ready = true;
+  }
+  /* this account's drafts, basket and screen */
+  function loadMine(){
+    const s = load(acctKey()) || {};
+    basket = Array.isArray(s.basket) ? s.basket : [];
+    drafts = s.drafts && typeof s.drafts === 'object' ? s.drafts : {};
+    ui = s.ui && s.ui.screen ? s.ui : { screen: account ? 'home' : 'flow', flow: 'signin', step: 0 };
+  }
 
-  const me = () => MARKET.company(W, acting);
+  const me = () => (W ? MARKET.company(W, acting) : null);
   const DL = () => W.deal;
   const myRole = () => MARKET.dealRole(W, acting);
   const cname = id => { const c = MARKET.company(W, id); return c ? n(c.name) : ''; };
 
-  /* drafts: deal fields belong to the company that typed them; registration fields are shared */
-  const dk = key => /^(g_|cert:|exp:)/.test(key) ? key : acting + '|' + key;
+  /* drafts: deal fields belong to the company that typed them; registration and sign-in fields are shared */
+  const dk = key => /^(g_|cert:|exp:|a_)/.test(key) ? key : acting + '|' + key;
   const has = key => dk(key) in drafts;
   const val = (key, def) => has(key) ? drafts[dk(key)] : def;
   const mine = p => acting + '|' + p;
+  let lastKeep = null;
   function submitting(prefixes, fn){
     const keep = Object.assign({}, drafts);
     for (const k of Object.keys(drafts)) if (prefixes.some(p => k.startsWith(p))) delete drafts[k];
+    lastKeep = keep;
     const ok = fn();
+    lastKeep = null;
     if (!ok) { drafts = keep; save(); }
     return ok;
   }
+  /* rescue: what the screen looked like before an action that the server has not saved yet,
+     so a conflict can bring back the step, the drafts and the basket. */
+  let rescue = null;
   function run(fn, okMsg){
-    try { W = fn(W); save(); if (okMsg) UI.toast(okMsg); return true; }
+    try {
+      const before = { drafts: Object.assign({}, lastKeep || drafts), ui: JSON.parse(JSON.stringify(ui)), basket: JSON.parse(JSON.stringify(basket)) };
+      W = fn(W); save();
+      if (LIVE.on) { if (!rescue) rescue = before; push(); }
+      if (okMsg) UI.toast(okMsg);
+      return true;
+    }
     catch(e){ if (e instanceof DEAL.DealError){ UI.toast(UI.tr(e.message), true); return false; } throw e; }
   }
   const deal = (fn, okMsg) => run(w => MARKET.dealCmd(w, acting, fn), okMsg);
@@ -145,11 +168,58 @@
   const kv = rows => `<ul class="kv">${rows.filter(Boolean).map(([k, v]) => `<li><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></li>`).join('')}</ul>`;
   const more = (summary, html) => `<details class="more"><summary>${esc(summary)}</summary>${html}</details>`;
   const docLink = (kind, id, label) => `<button type="button" class="textlink" data-doc="${kind}"${id ? ` data-id="${esc(id)}"` : ''}>${esc(label)}</button>`;
-  const actingLine = () => {
-    const o = role => W.companies.filter(c => c.role === role).map(c => [c.id, n(c.name)]);
-    return `<label class="acting"><span>${esc(P('Acting as', 'Вы действуете как'))}</span><select id="acting">
-      <optgroup label="${esc(P('Buyers', 'Покупатели'))}">${opt(o('buyer'), acting)}</optgroup><optgroup label="${esc(P('Suppliers', 'Поставщики'))}">${opt(o('supplier'), acting)}</optgroup></select></label>`;
+  /* sign-in fields: the browser may fill them; the password is never saved anywhere */
+  const authInput = (key, label, def, type, ac) => `<label class="field"><span>${esc(label)}</span><input id="${esc(key)}" data-k="${esc(key)}" type="${type}" value="${esc(val(key, def))}" autocomplete="${ac}" autocapitalize="none" spellcheck="false"></label>`;
+  const passInput = (label, ac, user) => `<input type="email" autocomplete="username" value="${esc(user || '')}" hidden tabindex="-1" aria-hidden="true"><label class="field"><span>${esc(label)}</span><input id="a_pass" type="password" autocomplete="${ac}" value="${esc(secret.pass)}"></label>`;
+  const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
+  const demoLabel = a => {
+    const nm = UI.n(a.company_name).replace(/^(ТОО|ООО|АО|ИП|АКБ)\s+/, '').replace(/^«(.*)»$/, '$1').replace(/\s+(LLC|LLP|JSC|Ltd)$/, '');
+    return nm + ', ' + UI.status('role', a.role).toLowerCase();
   };
+  /* Short company name for the header and calm lines: no legal form, no quotes. */
+  const short = id => { const c = MARKET.company(W, id); if (!c) return ''; return n(c.name).replace(/^(ТОО|ООО|АО|ИП|АКБ)\s+/, '').replace(/^«(.*)»$/, '$1').replace(/\s+(LLC|LLP|JSC|Ltd)$/, ''); };
+
+  /* ---------- header: who you are ----------
+     Live: the company this tab is signed in as, which opens a small menu with Sign out.
+     Local: the company you act as, a compact select. */
+  function headerAcct(){
+    const box = $('acct');
+    const top = document.querySelector('.top');
+    let html = '';
+    if (LIVE.ready && LIVE.on && account && W) {
+      html = `<button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="${$('menu').hidden ? 'false' : 'true'}" title="${esc(cname(acting))}">${esc(short(acting) || account.email)}</button>`;
+    } else if (LIVE.ready && !LIVE.on && W) {
+      const o = role => W.companies.filter(c => c.role === role).map(c => [c.id, n(c.name)]);
+      html = `<select id="acting" class="hsel" aria-label="${esc(P('Acting as', 'Вы действуете как'))}" title="${esc(P('Acting as', 'Вы действуете как'))}">
+        <optgroup label="${esc(P('Buyers', 'Покупатели'))}">${opt(o('buyer'), acting)}</optgroup><optgroup label="${esc(P('Suppliers', 'Поставщики'))}">${opt(o('supplier'), acting)}</optgroup></select>`;
+    }
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+    box.hidden = !html;
+    top.classList.toggle('has-acct', !!html);
+    if (!html) menu.close();
+  }
+  const menu = {
+    open(){
+      const m = $('menu'), c = me();
+      $('menuText').innerHTML = `<h2>${esc(c ? n(c.name) : '')}</h2><p>${esc((c ? UI.status('role', c.role) + ', ' : '') + (account.name ? account.name + ', ' : '') + account.email)}</p>`;
+      $('signOut').textContent = P('Sign out', 'Выйти');
+      m.hidden = false; m.classList.remove('shut'); void m.offsetWidth; m.classList.add('show');
+      const w = $('who'); if (w) w.setAttribute('aria-expanded', 'true');
+    },
+    close(){
+      const m = $('menu'); if (!m || m.hidden) return;
+      m.classList.remove('show');
+      const w = $('who'); if (w) w.setAttribute('aria-expanded', 'false');
+      if (UI.reduced) { m.hidden = true; return; }
+      setTimeout(() => { if (!m.classList.contains('show')) m.hidden = true; }, 300);
+    }
+  };
+  document.addEventListener('click', e => {
+    const m = $('menu');
+    if (e.target.closest && e.target.closest('#who')) { m.hidden || !m.classList.contains('show') ? menu.open() : menu.close(); return; }
+    if (!m.hidden && !(e.target.closest && e.target.closest('#menu .modal-box'))) menu.close();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.close(); });
 
   /* ---------- documents in the sheet ---------- */
   function openDoc(title, blocks, filename){
@@ -167,6 +237,8 @@
 
   /* ---------- what to do now ---------- */
   function waitText(s){
+    // The demo holds one deal. A buyer outside it can reset the demo to start its own.
+    if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return P('This demo already has a deal between other companies. Reset the demo in the deal file to start yours.', 'В демо уже идёт сделка других компаний. Сбросьте демо в папке сделки, чтобы начать свою.');
     if (ru()) return UI.clean(s);
     let m;
     if ((m = /^Ждём согласования договора от стороны «(.+)»$/.exec(s))) return `Waiting for the ${n(m[1]).toLowerCase()} to approve the contract`;
@@ -198,7 +270,36 @@
     if (a.kind === 'register') return { flow: 'reg', h: P('Register your company', 'Зарегистрируйте компанию'), go: P('Start', 'Начать') };
     return null;
   }
+  /* Live mode: who else can move the deal now, among the companies that matter to you. */
+  const firstAct = id => { const acts = MARKET.nextActions(W, id); return acts.find(a => a.kind === 'bank_connect') || acts.find(a => a.kind !== 'wait' && a.kind !== 'bank_connect') || null; };
+  function liveOthers(){
+    const d = DL(), c = me();
+    let ids = [];
+    if (d) ids = [d.parties.buyer_id, d.parties.supplier_id];
+    else if (c && c.role === 'buyer') { const r = W.rfqs.find(x => x.buyer_id === acting && x.status === 'SENT'); ids = r ? r.recipients.filter(x => x.status === 'SENT').map(x => x.supplier_id) : []; }
+    else if (c) ids = W.rfqs.filter(r => r.status === 'SENT' && r.recipients.some(x => x.supplier_id === acting && x.status === 'OFFERED')).map(r => r.buyer_id);
+    return [...new Set(ids)].filter(id => id && id !== acting).map(id => ({ id, a: firstAct(id) })).filter(x => x.a);
+  }
+  const WAIT_FOR = {
+    reply: ['to reply', 'ответа'], choose: ['to choose an offer', 'выбора предложения'], send: ['to send the request', 'отправки запроса'],
+    goto_catalog: ['to send a request', 'запроса'], approve_contract: ['to approve the contract', 'согласования договора'],
+    approve_spec: ['to approve the specification', 'согласования спецификации'], pay: ['to pay', 'оплаты'],
+    confirm_payment: ['to confirm the payment', 'подтверждения оплаты'], bank_sync: ['to check the bank statement', 'проверки выписки'],
+    bank_connect: ['to connect the bank statement', 'подключения выписки'], ship: ['to ship the goods', 'отгрузки'],
+    deliver: ['to confirm delivery', 'подтверждения получения'], other: ['to take the next step', 'следующего шага']
+  };
+  function waitingLine(others){
+    const x = others[0], a = x.a;
+    let k = WAIT_FOR[a.kind] ? a.kind : 'other';
+    if (a.kind === 'goto_rfq') { const r = W.rfqs.find(y => y.id === a.id); const c = MARKET.company(W, x.id); k = c && c.role === 'supplier' ? 'reply' : (r && r.status === 'DRAFT' ? 'send' : 'choose'); }
+    const names = others.map(o => short(o.id));
+    const [en, ruw] = WAIT_FOR[k];
+    const enNames = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]} and ${names.length - 1} more`;
+    const ruNames = names.length === 1 ? `«${names[0]}»` : names.length === 2 ? `«${names[0]}» и «${names[1]}»` : `«${names[0]}» и ещё ${names.length - 1}`;
+    return P(`Waiting for ${enNames} ${en}.`, `Ждём ${ruw} от ${ruNames}.`);
+  }
   function homeHtml(){
+    if (LIVE.on && !me()) return `<h1 class="q">${esc(P('Your company is not in the demo', 'Вашей компании нет в демо'))}</h1><p class="sub">${esc(P('Sign out and create a new account.', 'Выйдите и создайте новый аккаунт.'))}</p>`;
     const acts = MARKET.nextActions(W, acting);
     // Connecting the bank comes first: once connected, the statement confirms payments by itself.
     const doable = acts.filter(a => a.kind === 'bank_connect').concat(acts.filter(a => a.kind !== 'wait' && a.kind !== 'bank_connect'));
@@ -213,17 +314,25 @@
       const wait = acts.find(a => a.kind === 'wait');
       h = done ? P('The deal is complete', 'Сделка завершена') : (wait ? waitText(wait.text) : P('Nothing to do right now', 'Сейчас от вас ничего не требуется'));
       if (done) sub = P('The goods arrived and every payment matched its invoice.', 'Груз получен, все платежи сверены со счетами.');
-      // Point to the company that can move the deal now.
-      const ids = [DL() && DL().parties.buyer_id, DL() && DL().parties.supplier_id].filter(Boolean).concat(W.companies.map(c => c.id));
-      const next = done ? null : ids.find(id => id !== acting && MARKET.nextActions(W, id).some(a => a.kind !== 'wait'));
-      if (next) {
-        sub = P(`${cname(next)} has the next step.`, `Следующий шаг за «${cname(next)}».`);
-        btn = `<button type="button" class="btn" id="go" data-actas="${esc(next)}">${esc(P('Continue as ', 'Продолжить как ') + cname(next))}</button>`;
+      if (LIVE.on) {
+        // Another person has the next step: say who, calmly. Their tab updates by itself.
+        const others = done ? [] : liveOthers();
+        if (others.length) sub = waitingLine(others);
+      } else {
+        // Point to the company that can move the deal now.
+        const ids = [DL() && DL().parties.buyer_id, DL() && DL().parties.supplier_id].filter(Boolean).concat(W.companies.map(c => c.id));
+        const next = done ? null : ids.find(id => id !== acting && MARKET.nextActions(W, id).some(a => a.kind !== 'wait'));
+        if (next) {
+          sub = P(`${cname(next)} has the next step.`, `Следующий шаг за «${cname(next)}».`);
+          btn = `<button type="button" class="btn" id="go" data-actas="${esc(next)}">${esc(P('Continue as ', 'Продолжить как ') + cname(next))}</button>`;
+        }
       }
     }
-    return `${actingLine()}<h1 class="q">${esc(h)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
+    return `<h1 class="q">${esc(h)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
       <div class="actions">${btn}<button type="button" class="btn btn-secondary" id="openFile" data-go="file">${esc(P('Deal file', 'Папка сделки'))}</button></div>`;
   }
+  /* the key of your first step, to notice when the next step becomes yours */
+  const myKey = () => { if (!W || !me()) return ''; const a = firstAct(acting); return a ? a.kind + ':' + (a.id || '') : ''; };
 
   /* ---------- flows: every action as short steps ---------- */
   const routesList = () => Object.entries(RULES.routes).map(([k, r]) => [k, P(r.name_en, r.name_ru)]);
@@ -445,24 +554,59 @@
       ];
     },
     reg: () => {
-      const sup = val('g_role', 'buyer') === 'supplier';
-      const routes = Object.entries(RULES.routes).filter(([k]) => k !== 'OTHER');
-      const steps = [
-        { h: P('Is it a buyer or a supplier?', 'Это покупатель или поставщик?'), body: select('g_role', P('Role', 'Роль'), [['buyer', P('Buyer', 'Покупатель')], ['supplier', P('Supplier', 'Поставщик')]], 'buyer') + select('g_country', P('Country', 'Страна'), COUNTRIES.map(x => [x, n(x)]), 'Казахстан') },
-        { h: P('What is the company called?', 'Как называется компания?'), body: input('g_name', P('Company name', 'Наименование'), '') + input('g_reg', P('BIN or registration number', 'БИН или рег. номер'), '') },
-        { h: P('Who do we contact?', 'С кем связываться?'), body: input('g_email', P('Email', 'E-mail'), '', 'email') + input('g_rep', P('Representative and title', 'ФИО и должность'), '') },
-        { h: P('Where is it?', 'Где находится?'), body: input('g_city', P('City', 'Город'), '') + input('g_addr', P('Address', 'Адрес'), '') },
-        { h: P('Where does it get paid?', 'Куда приходят оплаты?'), sub: P('The bank details are checked for format.', 'Реквизиты проверяются по формату.'), body: input('g_bank', P('Bank', 'Банк'), '') + input('g_iban', 'IBAN', '') + input('g_swift', 'SWIFT', '') }
-      ];
-      if (sup) steps.push(
-        { h: P('How fast does it usually ship?', 'Как быстро обычно отгружает?'), body: input('g_lead', P('Days to ship', 'Дней до отгрузки'), '14', 'number') },
-        { h: P('Which certificates does it have?', 'Какие есть сертификаты?'), body: `<div class="checks">${MARKET.COMPLIANCE.filter(c => c.id !== 'shelf_75').map(c => check('cert:' + c.id, UI.comp(c.id), false)).join('')}</div>` },
-        { h: P('Where does it export?', 'Куда экспортирует?'), body: `<div class="checks">${routes.map(([k, r]) => check('exp:' + k, P(r.name_en, r.name_ru), false)).join('')}</div>` });
+      if (LIVE.on) return null;      // live: companies come with their accounts
+      const steps = regSteps();
       const last = steps[steps.length - 1];
       last.final = P('Register company', 'Зарегистрировать'); last.run = register;
       return steps;
+    },
+    /* live mode, signed out: email, then password; or a demo company in one click */
+    signin: () => {
+      if (!LIVE.on || account) return null;
+      const demos = demoList.map(a => `<li><button type="button" data-demo="${esc(a.id)}"><span class="t1" style="display:block">${esc(demoLabel(a))}</span></button></li>`).join('');
+      return [
+        { h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
+          body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username'),
+          check: () => emailOk(val('a_email', '')) ? '' : P('Check the email', 'Проверьте e-mail'),
+          below: `<button type="button" class="textlink" data-start="signup">${esc(P('Create an account', 'Создать аккаунт'))}</button>`,
+          extra: demos ? `<h2 class="h2 demo-h">${esc(P('Try a demo company', 'Попробуйте демо-компанию'))}</h2><ul class="rows links">${demos}</ul>` : '' },
+        { h: P('Enter your password', 'Введите пароль'), sub: String(val('a_email', '')).trim(),
+          body: passInput(P('Password', 'Пароль'), 'current-password', val('a_email', '')),
+          final: P('Sign in', 'Войти'), run: login }
+      ];
+    },
+    /* live mode: the same company steps as Add company, then your name, email and a password */
+    signup: () => {
+      if (!LIVE.on || account) return null;
+      const steps = regSteps();
+      steps[steps.length - 1].check = () => companyError(regParams());
+      steps.push(
+        { h: P('What is your name?', 'Как вас зовут?'), sub: P('You sign in with this email.', 'С этим e-mail вы будете входить.'),
+          body: authInput('a_name', P('Your name', 'Ваше имя'), '', 'text', 'name') + authInput('a_email', P('Email', 'E-mail'), val('g_email', ''), 'email', 'username'),
+          check: () => !String(val('a_name', '')).trim() ? P('Enter your name', 'Введите имя') : (emailOk(val('a_email', val('g_email', ''))) ? '' : P('Check the email', 'Проверьте e-mail')) },
+        { h: P('Choose a password', 'Придумайте пароль'), sub: P('At least 8 characters.', 'Не короче 8 символов.'),
+          body: passInput(P('Password', 'Пароль'), 'new-password', val('a_email', val('g_email', ''))),
+          final: P('Create account', 'Создать аккаунт'), run: signup }
+      );
+      return steps;
     }
   };
+  function regSteps(){
+    const sup = val('g_role', 'buyer') === 'supplier';
+    const routes = Object.entries(RULES.routes).filter(([k]) => k !== 'OTHER');
+    const steps = [
+      { h: P('Is it a buyer or a supplier?', 'Это покупатель или поставщик?'), body: select('g_role', P('Role', 'Роль'), [['buyer', P('Buyer', 'Покупатель')], ['supplier', P('Supplier', 'Поставщик')]], 'buyer') + select('g_country', P('Country', 'Страна'), COUNTRIES.map(x => [x, n(x)]), 'Казахстан') },
+      { h: P('What is the company called?', 'Как называется компания?'), body: input('g_name', P('Company name', 'Наименование'), '') + input('g_reg', P('BIN or registration number', 'БИН или рег. номер'), '') },
+      { h: P('Who do we contact?', 'С кем связываться?'), body: input('g_email', P('Email', 'E-mail'), '', 'email') + input('g_rep', P('Representative and title', 'ФИО и должность'), '') },
+      { h: P('Where is it?', 'Где находится?'), body: input('g_city', P('City', 'Город'), '') + input('g_addr', P('Address', 'Адрес'), '') },
+      { h: P('Where does it get paid?', 'Куда приходят оплаты?'), sub: P('The bank details are checked for format.', 'Реквизиты проверяются по формату.'), body: input('g_bank', P('Bank', 'Банк'), '') + input('g_iban', 'IBAN', '') + input('g_swift', 'SWIFT', '') }
+    ];
+    if (sup) steps.push(
+      { h: P('How fast does it usually ship?', 'Как быстро обычно отгружает?'), body: input('g_lead', P('Days to ship', 'Дней до отгрузки'), '14', 'number') },
+      { h: P('Which certificates does it have?', 'Какие есть сертификаты?'), body: `<div class="checks">${MARKET.COMPLIANCE.filter(c => c.id !== 'shelf_75').map(c => check('cert:' + c.id, UI.comp(c.id), false)).join('')}</div>` },
+      { h: P('Where does it export?', 'Куда экспортирует?'), body: `<div class="checks">${routes.map(([k, r]) => check('exp:' + k, P(r.name_en, r.name_ru), false)).join('')}</div>` });
+    return steps;
+  }
 
   /* ---------- flow actions ---------- */
   function createRfq(){
@@ -498,12 +642,20 @@
     };
     return submitting([mine('o_')], () => run(w => MARKET.submitOffer(w, acting, rfq.id, args, nowIso()), P('Offer sent to the buyer', 'Предложение отправлено покупателю')));
   }
-  function register(){
+  function regParams(){
     const sup = val('g_role', 'buyer') === 'supplier';
-    const p = { role: val('g_role', 'buyer'), name: val('g_name', ''), country: val('g_country', 'Казахстан'), reg: val('g_reg', ''), email: val('g_email', ''), rep: val('g_rep', ''),
+    return { role: val('g_role', 'buyer'), name: val('g_name', ''), country: val('g_country', 'Казахстан'), reg: val('g_reg', ''), email: val('g_email', ''), rep: val('g_rep', ''),
       city: val('g_city', ''), address: val('g_addr', ''), bank: val('g_bank', ''), iban: val('g_iban', ''), swift: val('g_swift', ''), lead_time_days: val('g_lead', '14'),
       certs: sup ? MARKET.COMPLIANCE.filter(c => c.id !== 'shelf_75' && val('cert:' + c.id, false)).map(c => c.id) : [],
       export_to: sup ? Object.keys(RULES.routes).filter(k => k !== 'OTHER' && val('exp:' + k, false)) : [] };
+  }
+  /* The engine's own check on an empty workspace; the server checks again against everyone. */
+  function companyError(p){
+    try { MARKET.registerCompany(MARKET.createWorkspace({ companies: [] }, nowIso()), p, nowIso()); return ''; }
+    catch(e){ if (e instanceof DEAL.DealError) return UI.tr(e.message); throw e; }
+  }
+  function register(){
+    const p = regParams();
     const ok = submitting(['g_', 'cert:', 'exp:'], () => run(w => MARKET.registerCompany(w, p, nowIso())));
     if (ok) { acting = W.companies[W.companies.length - 1].id; UI.toast(P('Company registered. You now act as it.', 'Компания зарегистрирована. Вы действуете от её имени.')); }
     return ok;
@@ -539,11 +691,11 @@
   function fileHtml(){
     const d = DL();
     const secs = SECTIONS.filter(s => d || !DEAL_SECTIONS.includes(s));
-    return `${actingLine()}<h1 class="q">${esc(P('Deal file', 'Папка сделки'))}</h1>
+    return `<h1 class="q">${esc(P('Deal file', 'Папка сделки'))}</h1>
       <p class="sub">${esc(d ? P(`Deal ${d.deal.ref}, contract ${d.contract.number}.`, `Сделка ${d.deal.ref}, договор ${d.contract.number}.`) : P('No deal yet. It starts when the buyer accepts an offer.', 'Сделки пока нет. Она появится, когда покупатель примет предложение.'))}</p>
       <ul class="rows links">${secs.map(s => `<li><button type="button" data-sec="${s}"><span class="t1" style="display:block">${esc(secTitle(s))}</span><span class="t2" style="display:block">${esc(secLine(s))}</span></button></li>`).join('')}</ul>
       <div class="actions"><button type="button" class="quiet" id="back" data-go="home">${esc(UI.t('back'))}</button></div>
-      <div class="below"><button type="button" class="textlink" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button><button type="button" class="textlink" id="reset">${esc(P('Reset demo', 'Сбросить демо'))}</button><a class="textlink" href="../">${esc(P('Contract generator', 'Генератор договора'))}</a></div>`;
+      <div class="below">${LIVE.on ? '' : `<button type="button" class="textlink" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`}<button type="button" class="textlink" id="reset">${esc(P('Reset demo', 'Сбросить демо'))}</button><a class="textlink" href="../">${esc(P('Contract generator', 'Генератор договора'))}</a></div>`;
   }
   function sources(){
     const rows = MARKET.contractSources(W);
@@ -635,8 +787,8 @@
     } else if (s === 'companies') {
       body = `<ul class="rows">${W.companies.map(c => `<li><div class="main"><div class="t1">${esc(n(c.name))}${c.id === acting ? esc(P(', you', ', вы')) : ''}</div>
         <div class="t2">${esc(`${UI.status('role', c.role)}, ${n(c.country)}, ${n(c.reg)}`)}</div></div>
-        <div class="end">${c.id === acting ? '' : `<button type="button" class="btn btn-secondary" data-actas="${c.id}">${esc(P('Act as', 'Войти'))}</button>`}</div></li>`).join('')}</ul>
-        <div class="actions" style="margin:0 0 24px"><button type="button" class="btn" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button></div>`;
+        <div class="end">${c.id === acting || LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-actas="${c.id}">${esc(P('Act as', 'Войти'))}</button>`}</div></li>`).join('')}</ul>
+        ${LIVE.on ? '' : `<div class="actions" style="margin:0 0 24px"><button type="button" class="btn" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button></div>`}`;
     }
     return `<h1 class="q">${esc(secTitle(s))}</h1>${body}<div class="actions"><button type="button" class="quiet" id="back" data-go="file">${esc(UI.t('back'))}</button></div>`;
   }
@@ -670,11 +822,17 @@
   function flowHtml(steps){
     const s = steps[ui.step];
     const primary = s.dock ? '' : `<button type="button" class="btn" id="next" data-go="${s.final ? 'final' : 'next'}">${esc(s.final || UI.t('next'))}</button>`;
+    const backBtn = s.noBack && ui.step === 0 ? '' : `<button type="button" class="quiet" id="back" data-go="back">${esc(UI.t('back'))}</button>`;
     return `<h1 class="q">${esc(s.h)}</h1>${s.sub ? `<p class="sub">${esc(s.sub)}</p>` : ''}${s.body || ''}
-      <div class="actions">${primary}<button type="button" class="quiet" id="back" data-go="back">${esc(UI.t('back'))}</button></div>
-      ${s.below ? `<div class="below">${s.below}</div>` : ''}`;
+      <div class="actions">${primary}${backBtn}</div>
+      ${s.below ? `<div class="below">${s.below}</div>` : ''}${s.extra || ''}`;
   }
-  function render(dir, focus){
+  const authFlow = () => ui.screen === 'flow' && (ui.flow === 'signin' || ui.flow === 'signup');
+  let lastHtml = '';
+  /* how: 'soft' skips the swap when nothing changed (live updates), 'fade' also fades the new pane in */
+  function render(dir, focus, how){
+    if (!LIVE.ready) return;
+    if (LIVE.on && !account && !authFlow()) ui = { screen: 'flow', flow: 'signin', step: 0 };
     let html, steps = null;
     if (ui.screen === 'flow') {
       steps = flowSteps();
@@ -686,7 +844,12 @@
     else if (ui.screen === 'section' && SECTIONS.includes(ui.section)) html = sectionHtml();
     else if (ui.screen === 'result') html = resultHtml();
     else { ui = { screen: 'home' }; html = homeHtml(); }
+    headerAcct();
+    document.querySelector('main.col').classList.toggle('narrow', LIVE.on && !account);
+    if (how && html === lastHtml) return;
+    lastHtml = html;
     const pane = UI.swap($('stage'), html, dir || 0);
+    if (how === 'fade' && !UI.reduced) pane.classList.add('fade');
     const prog = ui.screen === 'flow' && steps.length > 1;
     $('prog').hidden = !prog;
     $('stepCount').hidden = !prog;
@@ -709,16 +872,28 @@
     $('dockText').textContent = P(k === 1 ? '1 item in your request' : `${k} items in your request`, `Позиций в запросе: ${k}`);
   }
   function start(flow, arg){
-    const from = ui.screen === 'file' || ui.screen === 'section' ? { screen: ui.screen, section: ui.section, from: ui.from } : null;
+    const from = ui.screen === 'file' || ui.screen === 'section' ? { screen: ui.screen, section: ui.section, from: ui.from }
+      : (ui.screen === 'flow' && ui.flow === 'signin' ? { screen: 'flow', flow: 'signin', step: ui.step } : null);
     ui = { screen: 'flow', flow, arg: arg || null, step: 0 };
     if (from) ui.from = from;
     render(1, true);
   }
+  let waiting = false;
   function next(){
+    if (waiting) return;
     const steps = flowSteps(); if (!steps) { ui = { screen: 'home' }; render(-1); return; }
     const s = steps[ui.step];
+    if (s.check) { const err = s.check(); if (err) { UI.toast(err, true); return; } }
     if (!s.final) { ui.step += 1; render(1, true); return; }
     const res = s.run();
+    if (res && typeof res.then === 'function') {
+      // sign in and create account wait for the server; the button shows it is working
+      waiting = true;
+      const btn = $('stage').querySelector('.pane:not(.leaving) #next');
+      const job = () => res.then(() => {}, () => { UI.toast(apiError({ status: 0, body: {} }), true); });
+      Promise.resolve(btn ? UI.busy(btn, job) : job()).then(() => { waiting = false; });
+      return;
+    }
     if (!res) { render(0); return; }
     ui = typeof res === 'object' ? Object.assign({ screen: 'flow', step: 0 }, res) : (s.after ? JSON.parse(JSON.stringify(s.after)) : { screen: 'home' });
     render(1, true);
@@ -729,9 +904,187 @@
     render(-1);
   }
   function resetDemo(){
+    if (LIVE.on) { resetLive(); return; }
     W = MARKET.createWorkspace(SEED, nowIso()); acting = W.companies.find(c => c.role === 'buyer').id; basket = []; drafts = {}; ui = { screen: 'home' };
     render(-1); UI.toast(P('Demo reset', 'Демо сброшено'));
   }
+
+  /* ---------- live mode: accounts, saving and updates from other tabs ---------- */
+  function apiError(r){
+    const e = (r && r.body && r.body.error) || '';
+    if (e === 'company' && r.body.message) return UI.tr(r.body.message);
+    const M = {
+      bad_login: ['Email or password is wrong', 'Неверный e-mail или пароль'],
+      email_taken: ['This email already has an account', 'Этот e-mail уже зарегистрирован'],
+      email_reserved: ['Addresses on example.com belong to the demo companies', 'Адреса на example.com заняты демо-компаниями'],
+      bad_email: ['Check the email', 'Проверьте e-mail'],
+      weak_password: ['Use at least 8 characters', 'Нужно не меньше 8 символов'],
+      long_password: ['The password is too long', 'Пароль слишком длинный'],
+      name_missing: ['Enter your name', 'Введите имя'],
+      not_demo: ['This demo company is gone. Reload the page.', 'Этой демо-компании больше нет. Обновите страницу.'],
+      busy: ['The server is busy. Try again.', 'Сервер занят, попробуйте ещё раз.']
+    };
+    if (M[e]) return P(M[e][0], M[e][1]);
+    if (!r || !r.status) return P('No connection to the server. Try again.', 'Нет связи с сервером, попробуйте ещё раз.');
+    return P('Something went wrong. Try again.', 'Что-то пошло не так, попробуйте ещё раз.');
+  }
+  const forgetGuest = () => { try { localStorage.removeItem('twh-account-v1:guest'); } catch(e){} };
+  async function login(){
+    const email = String(val('a_email', '')).trim();
+    const el = $('stage').querySelector('.pane:not(.leaving) #a_pass');
+    const pass = el ? el.value : secret.pass;
+    if (!pass) { UI.toast(P('Enter your password', 'Введите пароль'), true); return; }
+    const r = await API.login(email, pass);
+    if (!r.ok) { secret.pass = ''; if (el) { el.value = ''; el.focus(); } UI.toast(apiError(r), true); return; }
+    secret.pass = ''; forgetGuest();
+    await enter(r.body.account);
+  }
+  async function signup(){
+    const p = regParams(), err = companyError(p);
+    if (err) { UI.toast(err, true); return; }
+    const el = $('stage').querySelector('.pane:not(.leaving) #a_pass');
+    const pass = el ? el.value : secret.pass;
+    if (pass.length < 8) { UI.toast(apiError({ status: 400, body: { error: 'weak_password' } }), true); return; }
+    const r = await API.signup({ email: String(val('a_email', val('g_email', ''))).trim(), password: pass, name: String(val('a_name', '')).trim(), company: p });
+    if (!r.ok) { UI.toast(apiError(r), true); return; }
+    secret.pass = ''; forgetGuest();
+    await enter(r.body.account, { version: r.body.version, data: r.body.data });
+    UI.toast(P(`Account created. You are signed in as ${short(acting)}`, `Аккаунт создан. Вы вошли как «${short(acting)}»`));
+  }
+  async function demoSignIn(id, btn){
+    if (waiting) return;
+    waiting = true;
+    await UI.busy(btn, async () => {
+      const r = await API.demo(id);
+      if (!r.ok) { UI.toast(apiError(r), true); return; }
+      await enter(r.body.account);
+    });
+    waiting = false;
+  }
+  /* This tab is now signed in: load the workspace, this account's drafts and screen, start polling. */
+  async function enter(acc, ws){
+    if (!ws) {
+      const r = await API.get(0);
+      if (r.status === 401) { signedOut(true); return; }
+      if (!r.ok) { UI.toast(apiError(r), true); if (!account) setTimeout(() => { if (!account && API.token.get()) enter(acc); }, 4000); return; }
+      ws = r.body;
+      if (r.body.account) acc = r.body.account;
+    }
+    account = acc; acting = acc.company_id;
+    W = ws.data; version = ws.version;
+    rescue = null; unsaved = false; dirty = false;
+    loadMine();
+    if (authFlow()) ui = { screen: 'home' };
+    texts();
+    render(1, true);
+    startPoll();
+  }
+  function signedOut(expired){
+    stopPoll(); API.token.del();
+    account = null; W = null; acting = null; version = 0; rescue = null; unsaved = false; dirty = false;
+    loadMine();
+    ui = { screen: 'flow', flow: 'signin', step: 0 };
+    menu.close(); texts(); render(-1);
+    if (expired) UI.toast(P('You were signed out. Sign in again.', 'Сессия закончилась, войдите снова.'));
+    API.demoList().then(r => { if (r.ok && !account) { demoList = r.body.accounts || []; render(0, false, 'soft'); } });
+  }
+  function signOut(){ menu.close(); API.logout(); signedOut(false); }
+
+  /* Saving: the engines already ran here, the server keeps the result if nobody saved first. */
+  let inflight = false, dirty = false, unsaved = false;
+  async function push(){
+    if (!LIVE.on || !account) return;
+    if (inflight) { dirty = true; return; }
+    inflight = true; unsaved = false;
+    try {
+      for (;;) {
+        dirty = false;
+        const who = account;
+        const r = await API.put(version, W);
+        if (account !== who) return;
+        if (r.ok) { version = r.body.version; if (dirty) continue; rescue = null; return; }
+        if (r.status === 409 && r.body.data) { conflict(r.body); return; }
+        if (r.status === 401) { signedOut(true); return; }
+        unsaved = true;
+        UI.toast(P('Not saved yet, no connection. Trying again.', 'Пока не сохранено, нет связи. Пробуем снова.'), true);
+        return;
+      }
+    } finally { inflight = false; }
+  }
+  /* Someone saved first: take theirs, bring back this step with what was typed. */
+  function conflict(b){
+    const r = rescue; rescue = null; dirty = false; unsaved = false;
+    W = b.data; version = b.version;
+    if (r) { drafts = Object.assign({}, r.drafts, drafts); if (r.basket && r.basket.length) basket = r.basket; ui = r.ui; }
+    render(0);
+    UI.toast(P('The deal changed in another tab at the same time. Here is the latest, what you typed is kept.', 'Сделку одновременно изменили в другой вкладке. Это последняя версия, введённое сохранено.'));
+  }
+  /* Polling every 2 seconds while this tab is visible, quietly, like Relay. */
+  let pollT = 0, polling = false;
+  function startPoll(){ stopPoll(); pollT = setInterval(poll, 2000); }
+  function stopPoll(){ clearInterval(pollT); pollT = 0; }
+  async function poll(){
+    if (!LIVE.on || !account || document.hidden || polling || inflight || dirty) return;
+    if (unsaved) { push(); return; }
+    polling = true;
+    const who = account;
+    let r;
+    try { r = await API.get(version); } finally { polling = false; }
+    if (account !== who) return;
+    if (r.status === 401) { signedOut(true); return; }
+    if (!r.ok) return;
+    let moved = false;
+    if (r.body.account && r.body.account.company_id !== acting) { account = r.body.account; acting = account.company_id; ui = { screen: 'home' }; moved = true; }
+    if (r.body.same || inflight || dirty || unsaved || !r.body.data || !(r.body.version > version)) { if (moved) render(0, false, 'fade'); return; }
+    applyRemote(r.body.version, r.body.data, moved);
+  }
+  const typingNow = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#stage') && a.matches && a.matches('input,select,textarea')); };
+  function applyRemote(v, data, moved){
+    const oldW = W, before = moved ? '' : myKey();
+    W = data; version = v;
+    const after = myKey();
+    if (ui.screen === 'flow') {
+      if (!flowSteps()) { ui = { screen: 'home' }; render(-1); }
+      else if (!typingNow()) render(0, false, 'soft');
+    } else render(0, false, ui.screen === 'home' ? 'fade' : 'soft');
+    if (after && after !== before) UI.toast(news(oldW, W));
+  }
+  /* One soft line about what the other side just did. */
+  function news(oldW, nw){
+    const key = e => e.id + '|' + e.type + '|' + e.at;
+    const seen = new Set(MARKET.timeline(oldW).map(key));
+    const who = e => (e.actor === 'buyer' || e.actor === 'supplier') ? (nw.deal && nw.deal.parties[e.actor + '_id']) : e.actor;
+    const e = MARKET.timeline(nw).filter(x => !seen.has(key(x)) && who(x) !== acting && MARKET.company(nw, who(x))).pop();
+    if (!e) return P('Your next step is ready', 'Ваш следующий шаг готов');
+    const x = short(who(e));
+    const T = {
+      RFQ_SENT: [`${x} sent you a request`, `Новый запрос от «${x}»`],
+      OFFER_SUBMITTED: [`${x} sent an offer`, `Новое предложение от «${x}»`],
+      OFFER_ACCEPTED: [`${x} accepted your offer`, `«${x}» принимает ваше предложение`],
+      OFFER_REJECTED: [`${x} rejected your offer`, `«${x}» отклоняет ваше предложение`],
+      RFQ_DECLINED: [`${x} declined the request`, `«${x}» отказывается от запроса`],
+      CONTRACT_APPROVED: [`${x} approved the contract`, `«${x}» согласует договор`],
+      CONTRACT_AGREED: ['The contract is agreed', 'Договор согласован'],
+      SPEC_APPROVED: [`${x} approved the specification`, `«${x}» согласует спецификацию`],
+      PAYMENT_INITIATED: [`${x} marked a payment as sent`, `«${x}» отмечает оплату`],
+      PAYMENT_CONFIRMED: [`${x} confirmed a payment`, `«${x}» подтверждает оплату`],
+      PAYMENT_RECONCILED: [`${x} confirmed a payment`, `«${x}» подтверждает оплату`],
+      CMR_ISSUED: [`${x} shipped the goods`, `«${x}» отгружает груз`],
+      DELIVERY_CONFIRMED: [`${x} confirmed delivery`, `«${x}» подтверждает получение`]
+    }[e.type];
+    return T ? P(T[0], T[1]) : P(`${x} made a change. Your next step is ready`, `«${x}» вносит изменения. Ваш следующий шаг готов`);
+  }
+  async function resetLive(){
+    const r = await API.reset();
+    if (r.status === 401) { signedOut(true); return; }
+    if (!r.ok) { UI.toast(apiError(r), true); return; }
+    rescue = null; dirty = false; unsaved = false;
+    W = r.body.data; version = r.body.version;
+    if (r.body.account) { account = r.body.account; acting = account.company_id; }
+    basket = []; drafts = {}; ui = { screen: 'home' };
+    render(-1); UI.toast(P('Demo reset', 'Демо сброшено'));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
 
   /* ---------- events ---------- */
   document.body.addEventListener('click', e => {
@@ -739,7 +1092,9 @@
     if (!t || !t.dataset) return;
     const ds = t.dataset;
     if (t.id === 'dockGo') { next(); return; }
+    if (t.id === 'signOut') { signOut(); return; }
     if (!t.closest('#stage') || t.closest('.leaving')) return;
+    if (ds.demo) { demoSignIn(ds.demo, t); return; }
     if (ds.go === 'next' || ds.go === 'final') { next(); return; }
     if (ds.go === 'back') { back(); return; }
     if (ds.go === 'home') { const fwd = ui.screen === 'result'; ui = { screen: 'home' }; render(fwd ? 1 : -1); return; }
@@ -757,7 +1112,7 @@
   // Typing is saved at once (with a short delay); basket lines live in the basket itself.
   function onInput(e){
     const t = e.target;
-    if (t.id === 'acting') { if (e.type !== 'change') return; acting = t.value; if (ui.screen !== 'file' && ui.screen !== 'section') ui = { screen: 'home' }; render(0); return; }
+    if (t.id === 'a_pass') { secret.pass = t.value; return; }
     if (t.dataset.line !== undefined) { const l = basket[Number(t.dataset.line)]; if (l) { l[t.dataset.f] = t.dataset.f === 'specification' ? t.value : (Number(t.value) || ''); saveSoon(); } return; }
     const k = t.dataset.k; if (!k) return;
     if (t.type === 'radio') { if (!t.checked) return; drafts[dk(k)] = t.value; $('stage').querySelectorAll(`input[name="${t.name}"]`).forEach(x => { const li = x.closest('li'); if (li) li.classList.toggle('on', x.checked); }); saveSoon(); return; }
@@ -769,6 +1124,13 @@
   }
   $('stage').addEventListener('input', onInput);
   $('stage').addEventListener('change', onInput);
+  // Local mode: the company you act as, in the header.
+  $('acct').addEventListener('change', e => {
+    if (e.target.id !== 'acting' || LIVE.on) return;
+    acting = e.target.value;
+    if (ui.screen !== 'file' && ui.screen !== 'section') ui = { screen: 'home' };
+    render(0);
+  });
   // Enter: next field, and from the last field the step's main button.
   $('stage').addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -789,6 +1151,10 @@
     toOther: ['Contract generator', 'Договор'],
     toOtherShort: ['Contract', 'Договор'],
     introTitle: ['One deal, one step at a time', 'Одна сделка, шаг за шагом'],
+    introLive: [
+      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. Each browser tab is signed in as one company and shows only its next step.</p><p>Open another tab and sign in as the other side to watch both at once. The demo companies need no password. The company data is made up and the bank data is sandbox data. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
+      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Каждая вкладка браузера входит от имени одной компании и показывает только её следующий шаг.</p><p>Откройте ещё одну вкладку и войдите за другую сторону, чтобы видеть обе сразу. Демо-компаниям пароль не нужен. Данные компаний выдуманы, банковские данные из песочницы. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>'
+    ],
     introText: [
       '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. The screen always shows the next thing to do for the company you act as, and the Acting as menu switches between them.</p><p>The companies and bank data are made up, and everything stays in this browser. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
       '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Экран всегда показывает следующий шаг для компании, от имени которой вы действуете, а меню «Вы действуете как» переключает компании.</p><p>Компании и банковские данные вымышленные, всё хранится в этом браузере. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>']
@@ -798,9 +1164,11 @@
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = UI.t(el.dataset.t); });
     $('btn-help').setAttribute('aria-label', UI.t('help'));
     $('introTitle').textContent = UI.t('introTitle');
-    $('introText').innerHTML = UI.t('introText');
+    $('introText').innerHTML = UI.t(LIVE.on ? 'introLive' : 'introText');
     $('introOk').textContent = UI.t('gotIt');
     $('sheetDocx').textContent = UI.t('docx');
+    $('signOut').textContent = P('Sign out', 'Выйти');
+    $('menu').setAttribute('aria-label', P('Account', 'Аккаунт'));
     document.querySelector('.sheet-x').setAttribute('aria-label', UI.t('close'));
   }
   let started = false;
@@ -808,7 +1176,17 @@
   UI.header({ introKey: 'twh-intro-deal' });
   texts();
   started = true;
-  render(0);
+  /* Live if the server and its database answer; otherwise everything stays in this browser. */
+  if (!API.available()) { startLocal(); render(0); }
+  else API.probe().then(p => {
+    if (!p.server) { startLocal(); texts(); render(0); return; }
+    LIVE.on = true;
+    if (p.account) { LIVE.ready = true; enter(p.account); return; }
+    demoList = p.demo || [];
+    account = null; LIVE.ready = true;
+    loadMine(); texts(); render(0);
+    if (p.expired) UI.toast(P('You were signed out. Sign in again.', 'Сессия закончилась, войдите снова.'));
+  });
 })();
 </script>
 </body>

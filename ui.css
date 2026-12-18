@@ -135,13 +135,28 @@ details.more p+p{margin-top:8px}
 .plain li{margin:4px 0}
 .empty{font-size:16px;line-height:1.4;color:var(--muted);margin:0 0 24px}
 
-/* "Acting as": a small line with a plain select */
-.acting{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin:0 0 24px}
-.acting select{font:500 14px/1.4 var(--font);color:var(--ink);background:var(--canvas);border:1px solid var(--hairline);border-radius:var(--r-sm);
-  padding:8px 32px 8px 12px;max-width:100%;min-width:0;-webkit-appearance:none;appearance:none;outline:0;cursor:pointer;
+/* header: who you are. Live: the signed-in company opens a small menu. Local: a compact select. */
+.acct{flex:0 1 auto;min-width:0;display:flex}
+.who{display:block;height:56px;max-width:260px;min-width:0;padding:0 20px;border:1px solid var(--hairline);border-radius:var(--r-lg);background:var(--canvas);
+  font:500 16px/54px var(--font);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-align:left;
+  transition:color 120ms,border-color 120ms}
+.who:hover,.who[aria-expanded="true"]{color:var(--ink);border-color:var(--border-strong)}
+.hsel{display:block;height:56px;max-width:260px;min-width:0;padding:0 40px 0 16px;font:500 16px/1.4 var(--font);color:var(--ink);background:var(--canvas);
+  border:1px solid var(--hairline);border-radius:var(--r-lg);outline:0;cursor:pointer;text-overflow:ellipsis;-webkit-appearance:none;appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2341454d' stroke-width='1.5'/%3E%3C/svg%3E");
-  background-position:calc(100% - 12px) 50%;background-size:10px 7px;background-repeat:no-repeat}
-.acting select:focus{border-color:var(--info-border)}
+  background-position:calc(100% - 16px) 50%;background-size:12px 8px;background-repeat:no-repeat;transition:border-color 120ms}
+.hsel:hover{border-color:var(--border-strong)}
+.hsel:focus{border-color:var(--info-border)}
+.menu .modal-box{max-width:320px}
+.menu .actions .btn{background:var(--canvas);color:var(--ink);border:1px solid var(--hairline)}
+.menu p{overflow-wrap:anywhere}
+/* sign-in screens: a narrower column, like a join page */
+.col.narrow{max-width:460px}
+.h2.demo-h{margin-top:40px}
+/* a live update fades the screen in gently */
+.pane.fade{animation:paneFade 380ms var(--ease)}
+@keyframes paneFade{from{opacity:0}to{opacity:1}}
+
 .h2{font:400 20px/1.3 var(--font);color:var(--ink);margin:32px 0 12px}
 .pane>.h2:first-child,.q+.h2{margin-top:0}
 
@@ -214,6 +229,10 @@ body.has-dock .toast{bottom:150px}
   .nav{padding:0 10px}
   .nav .l{display:none}
   .nav .s{display:inline}
+  .top.has-acct .nav{display:none}
+  .who,.hsel{max-width:140px}
+  .who{padding:0 14px}
+  .hsel{padding:0 30px 0 12px;background-position:calc(100% - 12px) 50%}
   .modal-box{padding:24px}
   .doc{font-size:13px}
 }

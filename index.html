@@ -1,519 +1,187 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TWH — генератор договора поставки</title>
-<!-- JSZip 3.10.1 лежит рядом, а не на CDN: приложение работает офлайн и не зависит
-     от доступности внешних сетей у клиента. MIT / GPLv3, автор Stuart Knightley. -->
+<title>TWH supply contract generator</title>
+<meta name="description" content="Answer short questions and get a supply contract between a Kazakhstan supplier and a buyer in Uzbekistan or another country, in Russian with English text, as a DOCX file. A free TradingWays Hub demo that runs in your browser.">
+<link rel="canonical" href="https://twh-contract-generator.vercel.app/">
+<meta property="og:title" content="TWH supply contract generator">
+<meta property="og:description" content="A bilingual Russian and English supply contract for Kazakhstan and Uzbekistan trade, built from short questions.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://twh-contract-generator.vercel.app/">
+<meta property="og:image" content="https://twh-contract-generator.vercel.app/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TradingWays Hub","applicationCategory":"BusinessApplication","operatingSystem":"Web browser","url":"https://twh-contract-generator.vercel.app/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/Harmix/twh-contract-generator","description":"A demo of B2B trade between food producers in Kazakhstan and buyers in Uzbekistan: a supply contract generator in Russian and English, and a deal room with a request for quotation, supplier matching, invoices, bank statement checks modeled on Alatau City Bank's Business API, and CMR transport documents."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What does the TWH contract generator make?","acceptedAnswer":{"@type":"Answer","text":"A supply contract between a supplier in Kazakhstan and a buyer in Uzbekistan, Russia, Kyrgyzstan or another country. The text is in Russian with an English translation under each clause, and you can download it as a DOCX file or print it to PDF."}},{"@type":"Question","name":"How does it choose the contract terms?","acceptedAnswer":{"@type":"Answer","text":"Rules in the code pick the shipping documents, governing law, arbitration, customs and insurance clauses from the route, the Incoterms 2020 term, the transport and the goods category you choose. It flags combinations that need a second look, such as a sea term for a truck delivery."}},{"@type":"Question","name":"What is the deal room?","acceptedAnswer":{"@type":"Answer","text":"A guided demo of one whole deal: the buyer picks products from a catalog and sends a request for quotation, the system scores matching suppliers, a supplier sends an offer, both sides approve the contract, the buyer pays invoices, the supplier checks a bank statement in the format of Alatau City Bank's Business API using generated sandbox data, and the goods ship with a CMR."}},{"@type":"Question","name":"Where is my data stored?","acceptedAnswer":{"@type":"Answer","text":"Only in your browser's local storage. The pages do not send what you type to a server, and the demo companies and bank data are made up."}}]}</script>
 <script src="jszip.min.js?v=5"></script>
 <script src="rules.js?v=5"></script>
 <script src="engine.js?v=5"></script>
 <script src="docx.js?v=5"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<style>
-  /* Белый холст, почти чёрный текст, тонкие линии, цветные блоки вместо теней.
-     Заголовки не жирнее 500. Сам договор (.doc) оформлен как раньше. */
-  :root{
-    --ink:#292827; --body:#3a3936; --soft:#6f6c67; --line:#e4e1dc; --line-strong:#c9c5be;
-    --paper:#f7f5f2; --white:#fff; --band:#fbefd6; --amber:#f5b544; --focus:#b97a10;
-    --ok:#2f7d6e; --bad:#b4472a;
-    --sans:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
-    --ease:cubic-bezier(.2,.8,.2,1); --fast:150ms;
-  }
-  *{box-sizing:border-box}
-  [hidden]{display:none!important}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--white);color:var(--ink);font:400 15px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
-  a{color:inherit}
-  b,strong,th{font-weight:500}
-  .doc b,.doc strong{font-weight:700}
-
-  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-  @keyframes in-fwd{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
-  @keyframes in-back{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
-  .fade{animation:in .2s ease-out}
-  .in-fwd{animation:in-fwd .22s var(--ease)}
-  .in-back{animation:in-back .22s var(--ease)}
-
-  /* верхняя строка */
-  header{position:sticky;top:0;z-index:10;background:var(--white);border-bottom:1px solid var(--line);
-    height:56px;padding:0 max(24px,calc((100% - 1400px)/2 + 24px));display:flex;gap:8px;align-items:center}
-  header h1{font:500 16px/1 var(--sans);margin:0}
-  header .ver{color:var(--soft);font-size:13px;margin-left:6px}
-  header .sp{flex:1}
-  header a.l{color:var(--soft);text-decoration:none;font-size:14px;margin-right:8px;transition:color var(--fast)}
-  header a.l:hover{color:var(--ink)}
-
-  button{font:500 15px var(--sans);height:44px;padding:0 18px;border-radius:10px;cursor:pointer;
-    display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;
-    background:var(--white);color:var(--ink);border:1px solid var(--line);
-    transition:background var(--fast),border-color var(--fast),color var(--fast),transform 120ms}
-  button:hover{border-color:var(--line-strong)}
-  button:active{transform:translateY(1px)}
-  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
-  button.primary:hover{background:#000;border-color:#000}
-  button.busy{cursor:progress}
-  button.sm{height:34px;padding:0 12px;font-size:14px;border-radius:8px}
-  button.link{height:auto;padding:2px 0;border:0;background:none;color:var(--soft);font-weight:400;font-size:14px;
-    text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
-  button.link:hover{color:var(--ink);text-decoration-color:var(--ink)}
-  button.link.armed{color:var(--bad);text-decoration-color:var(--bad)}
-
-  /* «работаю»: четыре полоски */
-  .work{display:inline-flex;align-items:center;gap:2px;height:12px}
-  .work i{display:block;width:3px;height:4px;border-radius:1px;background:currentColor;animation:work 1s ease-in-out infinite}
-  .work i:nth-child(2){animation-delay:.15s}.work i:nth-child(3){animation-delay:.3s}.work i:nth-child(4){animation-delay:.45s}
-  @keyframes work{0%,100%{height:4px}50%{height:12px}}
-
-  main{display:grid;grid-template-columns:minmax(340px,420px) 1fr;gap:48px;align-items:start;
-    padding:32px max(24px,calc((100% - 1400px)/2 + 24px)) 72px}
-
-  /* анкета: один раздел за раз */
-  .ask{position:sticky;top:80px;max-height:calc(100vh - 104px);overflow:auto;padding:2px 4px 4px 2px;scrollbar-width:thin}
-  .ask-top{display:flex;align-items:center;gap:16px;margin-bottom:20px}
-  .count{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
-  .ask-top .sp{flex:1}
-  .step h2{font:400 28px/1.15 var(--sans);letter-spacing:-.4px;margin:0 0 20px}
-  .step h2.tight{margin-bottom:6px}
-  .step .help{margin:0 0 20px;color:var(--soft);font-size:14px}
-  label{display:block;margin-bottom:14px;font-size:14px;font-weight:500;color:var(--body);letter-spacing:.1px}
-  input,select,textarea{display:block;width:100%;font:400 15px/1.4 var(--sans);padding:0 14px;margin-top:6px;
-    border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);
-    transition:border-color var(--fast),background var(--fast)}
-  input,select{height:44px}
-  textarea{padding:10px 14px;resize:vertical}
-  input:hover,select:hover,textarea:hover{border-color:var(--line-strong)}
-  input:focus,select:focus,textarea:focus{outline:0;border-color:var(--focus)}
-  input[type=checkbox]{display:inline-block;flex:none;width:auto;height:auto;margin:3px 0 0;accent-color:var(--ink)}
-  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
-  .check{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;font-size:15px;font-weight:400;color:var(--ink);cursor:pointer}
-  .hint{font-size:13px;color:var(--soft);margin:-6px 0 14px}
-  .hint:empty{display:none}
-  .nav{display:flex;gap:8px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
-  .nav .sp{flex:1}
-
-  /* справа: что получилось */
-  .notice{border-radius:10px;padding:12px 16px;margin-bottom:8px;font-size:14px;line-height:1.45}
-  .notice.warn{background:var(--band)}
-  .notice.q{border:1px solid var(--line)}
-  .notice b{font-weight:500}
-  .derived{background:var(--paper);border-radius:10px;padding:16px 20px;margin:0 0 16px;font-size:14px}
-  .derived .main{display:flex;gap:32px;flex-wrap:wrap;align-items:baseline}
-  .derived .k{display:block;font-size:13px;color:var(--soft)}
-  .derived .v{font:400 20px/1.3 var(--sans);letter-spacing:-.2px;font-variant-numeric:tabular-nums}
-  .derived .words{font-size:13px;color:var(--soft);margin-top:2px}
-  .derived details{margin-top:10px}
-  .derived details div{margin:3px 0}
-  .derived details .k{display:inline;font-size:14px}
-  summary{cursor:pointer;font-size:14px;color:var(--soft);width:fit-content;transition:color var(--fast)}
-  summary:hover{color:var(--ink)}
-  details[open]>summary~*{animation:in .2s ease-out}
-  .excluded{font-size:13px;color:var(--soft);margin-top:6px}
-  /* сам документ: шрифты и отступы прежние, поменялась только рамка */
-  .doc{background:#fff;border:1px solid var(--line);border-radius:10px;padding:34px 40px;
-    font-family:Georgia,"Times New Roman",serif;font-size:14px;line-height:1.55;max-width:940px;transition:opacity .2s}
-  .doc h2.title{text-align:center;font-size:17px;margin:0 0 4px}
-  .doc h3{font-size:14px;margin:22px 0 7px;font-weight:700}
-  .doc p{margin:0 0 9px;text-align:justify}
-  .doc .en{color:#7a7a7a;font-style:italic;font-size:13px;margin-top:-5px;margin-bottom:11px}
-  .doc table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:13px}
-  .doc td{border:1px solid #cfcdc8;padding:5px 8px;vertical-align:top}
-  .doc td:first-child{color:#555;width:34%}
-  .doc table.grid td:first-child{width:auto}
-  .doc hr.pb{border:0;border-top:1px dashed #cfcdc8;margin:26px 0}
-
-  @media (max-width:1000px){
-    main{grid-template-columns:1fr;gap:32px}
-    .ask{position:static;max-height:none;overflow:visible}
-  }
-  @media (max-height:640px){.ask{position:static;max-height:none;overflow:visible}}
-  @media (max-width:720px){
-    header{padding:0 12px;gap:6px}
-    header .ver,header a.l,#btn-print{display:none}
-    header h1{font-size:15px}
-    main{padding:20px 16px 48px}
-    .step h2{font-size:24px}
-    .row3{grid-template-columns:1fr 1fr}
-    .doc{padding:22px 18px}
-  }
-  @media (prefers-reduced-motion:reduce){
-    html{scroll-behavior:auto}
-    *,*::before,*::after{animation:none!important;transition:none!important}
-  }
-  @media print{
-    header,.ask,.notice,.derived{display:none!important}
-    body{background:#fff}
-    main{display:block;padding:0}
-    .doc{border:0;border-radius:0;padding:0;max-width:none}
-    .doc hr.pb{border:0;page-break-after:always;margin:0}
-  }
-</style>
+<script src="ui.js?v=8"></script>
+<link rel="stylesheet" href="ui.css?v=8">
 </head>
 <body>
 
-<header>
-  <h1>Договор поставки</h1>
-  <span class="ver">шаблон v1.1</span>
+<header class="top"><div class="top-in">
+  <a class="mark" href="./"><b>TWH</b><span data-t="pageName">Contract generator</span></a>
   <span class="sp"></span>
-  <a class="l" href="deal/">Сделка целиком</a>
-  <button id="btn-en" class="sm">EN текст: вкл</button>
-  <button id="btn-print" class="sm">Печать / PDF</button>
-  <button id="btn-docx" class="sm primary">Скачать DOCX</button>
-</header>
+  <div class="seg" role="group" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="ru">RU</button></div>
+  <button type="button" class="round" id="btn-help" aria-label="About this demo">?</button>
+</div></header>
 
-<main>
-  <section class="ask" id="form">
-    <div class="ask-top">
-      <span class="count" id="stepCount">Шаг 1 из 7</span>
-      <span class="sp"></span>
-      <button class="link" id="btn-example">Заполнить примером</button>
-      <button class="link" id="btn-restart">Начать заново</button>
-    </div>
-
-    <div class="step">
-      <h2>Договор</h2>
-      <div class="row3">
-        <label>Год<input id="contract_year" type="number" value="2026"></label>
-        <label>Номер<input id="contract_seq" type="number" value="1"></label>
-        <label>Дата<input id="date" type="date"></label>
-      </div>
-      <label>Место заключения<input id="place" value="Алматы"></label>
-    </div>
-
-    <div class="step" hidden>
-      <h2 class="tight">Поставщик</h2>
-      <p class="help">Экспортёр, Казахстан</p>
-      <label>Наименование<input id="supplier_name"></label>
-      <div class="row">
-        <label>Страна<input id="supplier_country" value="Казахстан"></label>
-        <label>БИН / рег. №<input id="supplier_reg"></label>
-      </div>
-      <div class="row">
-        <label>Представитель<input id="supplier_rep"></label>
-        <label>Действует на основании<input id="supplier_basis" value="Устава"></label>
-      </div>
-      <label>Адрес<input id="supplier_address"></label>
-      <div class="row3">
-        <label>Банк<input id="supplier_bank"></label>
-        <label>IBAN<input id="supplier_iban"></label>
-        <label>SWIFT<input id="supplier_swift"></label>
-      </div>
-    </div>
-
-    <div class="step" hidden>
-      <h2 class="tight">Покупатель</h2>
-      <p class="help">Импортёр</p>
-      <label>Наименование<input id="buyer_name"></label>
-      <div class="row">
-        <label>Страна<input id="buyer_country"></label>
-        <label>Рег. № / ИНН<input id="buyer_reg"></label>
-      </div>
-      <div class="row">
-        <label>Представитель<input id="buyer_rep"></label>
-        <label>Действует на основании<input id="buyer_basis" value="Устава"></label>
-      </div>
-      <label>Адрес<input id="buyer_address"></label>
-      <div class="row3">
-        <label>Банк<input id="buyer_bank"></label>
-        <label>IBAN<input id="buyer_iban"></label>
-        <label>SWIFT<input id="buyer_swift"></label>
-      </div>
-    </div>
-
-    <div class="step" hidden>
-      <h2>Товар</h2>
-      <label>Категория<select id="category"></select></label>
-      <label>Наименование Товара<input id="goods_name"></label>
-      <div class="row">
-        <label>Код ТН ВЭД<select id="hs_code_pick"></select></label>
-        <label>Код (вручную)<input id="hs_code"></label>
-      </div>
-      <label>Страна происхождения<input id="origin_country" value="Казахстан"></label>
-      <div class="row3">
-        <label>Количество<input id="quantity" type="number" step="any"></label>
-        <label>Ед. изм.<input id="unit" value="кг"></label>
-        <label>Цена за ед.<input id="unit_price" type="number" step="any"></label>
-      </div>
-      <label>Технические характеристики<textarea id="goods_specs" rows="2"></textarea></label>
-      <label class="check"><input type="checkbox" id="contains_animal_products">
-        <span>В составе есть мясо, молоко или яйца (нужен ветеринарный сертификат)</span></label>
-    </div>
-
-    <div class="step" hidden>
-      <h2>Цена и оплата</h2>
-      <div class="row">
-        <label>Валюта<select id="currency"></select></label>
-        <label>НДС<select id="vat_mode"></select></label>
-      </div>
-      <div class="row">
-        <label>Способ оплаты<select id="payment_method"></select></label>
-        <label>Условия оплаты<select id="payment_preset"></select></label>
-      </div>
-      <div class="hint" id="payment_note"></div>
-    </div>
-
-    <div class="step" hidden>
-      <h2>Поставка</h2>
-      <div class="row">
-        <label>Направление<select id="route"></select></label>
-        <label>Транспорт<select id="transport"></select></label>
-      </div>
-      <label>Условия поставки (Incoterms 2020)<select id="incoterms"></select></label>
-      <div class="hint" id="incoterms_note"></div>
-      <label id="delivery_place_label">Место поставки<input id="delivery_place"></label>
-      <label>Срок поставки<input id="delivery_date" type="date"></label>
-    </div>
-
-    <div class="step" hidden>
-      <h2>Качество</h2>
-      <div class="row3" id="shelf_block">
-        <label>Срок годности<input id="shelf_life_value" type="number" value="12"></label>
-        <label>Единица<select id="shelf_life_unit">
-          <option value="months">месяцев</option><option value="years">лет</option></select></label>
-        <label>Остаток при отгрузке, %<input id="min_remaining_pct" type="number" value="75"></label>
-      </div>
-      <label id="warranty_block" style="display:none">Гарантийный срок, мес.<input id="warranty_months" type="number" value="12"></label>
-      <label class="check"><input type="checkbox" id="local_content">
-        <span>Приложить Приложение №3 (местное содержание)</span></label>
-    </div>
-
-    <div class="nav">
-      <button id="btn-prev">Назад</button>
-      <span class="sp"></span>
-      <button id="btn-next" class="primary">Далее</button>
-    </div>
-  </section>
-
-  <section class="out">
-    <div id="notices"></div>
-    <div class="derived" id="derived"></div>
-    <article class="doc" id="doc"></article>
-  </section>
+<main class="col">
+  <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+  <div class="count" id="stepCount" aria-live="polite"></div>
+  <div class="stage" id="stage"></div>
 </main>
+
+<div class="modal" id="intro" hidden role="dialog" aria-modal="true" aria-labelledby="introTitle"><div class="modal-box">
+  <h2 id="introTitle"></h2>
+  <div id="introText"></div>
+  <div class="actions"><button type="button" class="btn" data-close-intro id="introOk"></button></div>
+</div></div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="sheet-head"><div class="sheet-head-in"><span class="sheet-title"></span><button type="button" class="round sheet-x" aria-label="Close">&#x2715;</button></div></div>
+  <div class="sheet-body"><div class="sheet-in"><button type="button" class="btn btn-secondary sheet-docx" id="sheetDocx"></button><div class="doc sheet-doc" id="sheetDoc"></div></div></div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
 
 <script>
 (function(){
   const $ = id => document.getElementById(id);
-  let showEn = true;
-  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const fadeIn = el => { if (reduced || !el) return; el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade'); };
-  let lastNotices = '';
+  const { t, pick, esc } = UI;
 
-  const FIELDS = ['contract_year','contract_seq','date','place',
-    'supplier_name','supplier_country','supplier_reg','supplier_rep','supplier_basis','supplier_address','supplier_bank','supplier_iban','supplier_swift',
-    'buyer_name','buyer_country','buyer_reg','buyer_rep','buyer_basis','buyer_address','buyer_bank','buyer_iban','buyer_swift',
-    'category','goods_name','hs_code','origin_country','quantity','unit','unit_price','goods_specs','contains_animal_products',
-    'currency','vat_mode','payment_method','payment_preset',
-    'route','transport','incoterms','delivery_place','delivery_date',
-    'shelf_life_value','shelf_life_unit','min_remaining_pct','warranty_months','local_content'];
+  UI.add({
+    pageName: ['Contract generator', 'Генератор договора'],
+    introTitle: ['A supply contract in a few minutes', 'Договор поставки за несколько минут'],
+    introText: [
+      '<p>This demo builds a supply contract between a supplier in Kazakhstan and a buyer in Uzbekistan or another country. Answer one short question at a time, then download the contract in Russian and English as a DOCX file.</p><p>What you type stays in this browser, so a refresh loses nothing. The <a href="deal/">deal room</a> shows the same contract inside a whole deal.</p>',
+      '<p>Демо собирает договор поставки между поставщиком из Казахстана и покупателем из Узбекистана или другой страны. Отвечайте на короткие вопросы по одному, затем скачайте договор на русском и английском в DOCX.</p><p>Всё введённое хранится в этом браузере, обновление страницы ничего не стирает. В <a href="deal/">комнате сделки</a> тот же договор показан внутри всей сделки.</p>'],
+    preview: ['Preview contract', 'Посмотреть договор'],
+    example: ['Fill with an example', 'Заполнить примером'],
+    exampleDone: ['Example filled in', 'Пример заполнен'],
+    restart: ['Start over', 'Начать заново'],
+    restartAgain: ['Click again to clear everything', 'Нажмите ещё раз, чтобы стереть всё'],
+    restartDone: ['Cleared. Starting from the first question.', 'Всё стёрто. Начинаем с первого вопроса.'],
+    sheetTitle: ['Contract {n}', 'Договор {n}'],
+    review: ['Review the contract', 'Проверьте договор'],
+    total: ['Total', 'Сумма'],
+    number: ['Number', 'Номер'],
+    print: ['Print or save as PDF', 'Печать или PDF'],
+    showEn: ['Include the English text', 'Добавить английский текст'],
+    details: ['More details', 'Подробнее'],
+    docsCount: ['Shipping documents: {n}', 'Документов к отгрузке: {n}'],
+    insurance: ['Insurance: {v}', 'Страховка: {v}'],
+    insYes: ['required under {i}', 'обязательна ({i})'],
+    insNo: ['not required', 'не обязательна'],
+    customs: ['Import clearance: {v}', 'Растаможка ввоза: {v}'],
+    customsNone: ['not needed inside the EAEU', 'не требуется (ЕАЭС)'],
+    law: ['Law: {v}', 'Право: {v}'],
+    arb: ['Arbitration: {v}', 'Арбитраж: {v}'],
+    excluded: ['Left out on purpose: {v}', 'Исключены: {v}'],
+    check: ['Before you sign', 'Перед подписанием'],
+    choose: ['Choose', 'Выбрать'],
+    notTrucks: ['not for trucks', 'не для фур'],
+    deal: ['Open the deal room', 'Открыть комнату сделки']
+  });
 
-  /* ---------- заполнение справочников ---------- */
-  const fill = (el, items, val, text) => {
-    el.innerHTML = items.map(i => `<option value="${val(i)}">${text(i)}</option>`).join('');
+  /* ---------- the questions ---------- */
+  const F = {
+    contract_year: { t: 'number', l: ['Year', 'Год'] },
+    contract_seq: { t: 'number', l: ['Number', 'Номер'] },
+    date: { t: 'date', l: ['Date', 'Дата'] },
+    place: { l: ['Place of signing', 'Место заключения'] },
+    supplier_name: { l: ['Company name', 'Наименование'] },
+    supplier_country: { l: ['Country', 'Страна'] },
+    supplier_reg: { l: ['BIN or registration number', 'БИН или рег. номер'] },
+    supplier_rep: { l: ['Representative', 'Представитель'] },
+    supplier_basis: { l: ['Acts on the basis of', 'Действует на основании'] },
+    supplier_address: { l: ['Address', 'Адрес'] },
+    supplier_bank: { l: ['Bank', 'Банк'] },
+    supplier_iban: { l: ['IBAN', 'IBAN'] },
+    supplier_swift: { l: ['SWIFT', 'SWIFT'] },
+    buyer_name: { l: ['Company name', 'Наименование'] },
+    buyer_country: { l: ['Country', 'Страна'] },
+    buyer_reg: { l: ['Registration number or TIN', 'Рег. номер или ИНН'] },
+    buyer_rep: { l: ['Representative', 'Представитель'] },
+    buyer_basis: { l: ['Acts on the basis of', 'Действует на основании'] },
+    buyer_address: { l: ['Address', 'Адрес'] },
+    buyer_bank: { l: ['Bank', 'Банк'] },
+    buyer_iban: { l: ['IBAN', 'IBAN'] },
+    buyer_swift: { l: ['SWIFT', 'SWIFT'] },
+    category: { t: 'select', l: ['Category', 'Категория'], o: () => Object.entries(RULES.categories).map(([k, c]) => [k, pick(c.name_en, c.name_ru)]) },
+    goods_name: { l: ['Product name', 'Наименование товара'] },
+    hs_code_pick: { t: 'select', l: ['HS code', 'Код ТН ВЭД'], o: () => [['', t('choose')]].concat(((RULES.categories[vals.category] || {}).hs_codes || []).map(c => [c.code, c.code + ', ' + pick(c.en, c.ru)])) },
+    hs_code: { l: ['HS code, typed', 'Код вручную'] },
+    origin_country: { l: ['Country of origin', 'Страна происхождения'] },
+    quantity: { t: 'number', l: ['Quantity', 'Количество'] },
+    unit: { l: ['Unit', 'Единица'] },
+    unit_price: { t: 'number', l: ['Price per unit', 'Цена за единицу'] },
+    goods_specs: { t: 'textarea', l: ['Technical details', 'Технические характеристики'] },
+    contains_animal_products: { t: 'checkbox', l: ['Contains meat, milk or eggs, so a veterinary certificate is needed', 'В составе есть мясо, молоко или яйца, нужен ветеринарный сертификат'] },
+    currency: { t: 'select', l: ['Currency', 'Валюта'], o: () => RULES.currencies.map(c => [c.code, c.code]) },
+    vat_mode: { t: 'select', l: ['VAT', 'НДС'], o: () => RULES.vat_modes.map(v => [v.id, pick({ export_0: 'Export, 0% VAT once export is confirmed', domestic: "VAT at the supplier's country rate (Kazakhstan 16%)", none: 'No VAT, the supplier is not a VAT payer' }[v.id] || UI.clean(v.en), UI.clean(v.ru))]) },
+    payment_method: { t: 'select', l: ['Payment method', 'Способ оплаты'], o: () => RULES.payment_methods.map(m => [m.id, pick(m.en, m.ru)]) },
+    payment_preset: { t: 'select', l: ['Payment terms', 'Условия оплаты'], o: () => RULES.payment_presets.map(p => [p.id, UI.preset(p.id)]), hint: () => UI.preset(vals.payment_preset, true) },
+    route: { t: 'select', l: ['Destination', 'Направление'], o: () => Object.entries(RULES.routes).map(([k, r]) => [k, pick(r.name_en, r.name_ru)]) },
+    transport: { t: 'select', l: ['Transport', 'Транспорт'], o: () => RULES.transport_modes.map(m => [m.id, pick(m.en, m.ru)]) },
+    incoterms: { t: 'select', l: ['Incoterms 2020', 'Incoterms 2020'], o: () => Object.entries(RULES.incoterms).map(([k, i]) => [k, `${k}, ${pick(i.name_en, i.name_ru)}${i.road_ok ? '' : ' (' + t('notTrucks') + ')'}`]),
+      hint: () => { const i = RULES.incoterms[vals.incoterms]; return i ? UI.clean(pick(`${i.carrier_en}. Risk passes ${i.risk_en}.`, `${i.carrier_ru}. Риск переходит ${i.risk_ru}.`)) : ''; } },
+    delivery_place: { l: () => { const i = RULES.incoterms[vals.incoterms]; return i ? pick(i.place_label_en, i.place_label_ru) : pick('Delivery place', 'Место поставки'); } },
+    delivery_date: { t: 'date', l: ['Delivery by', 'Срок поставки'] },
+    shelf_life_value: { t: 'number', l: ['Shelf life', 'Срок годности'], when: () => food() },
+    shelf_life_unit: { t: 'select', l: ['In', 'Единица'], o: () => [['months', pick('months', 'месяцев')], ['years', pick('years', 'лет')]], when: () => food() },
+    min_remaining_pct: { t: 'number', l: ['Shelf life left at shipment, %', 'Остаток срока при отгрузке, %'], when: () => food() },
+    warranty_months: { t: 'number', l: ['Warranty, months', 'Гарантийный срок, мес.'], when: () => !food() },
+    local_content: { t: 'checkbox', l: ['Attach Annex 3 on local content', 'Приложить Приложение №3 о местном содержании'] }
   };
-  fill($('category'), Object.entries(RULES.categories), e => e[0], e => e[1].name_ru);
-  fill($('currency'), RULES.currencies, c => c.code, c => c.code);
-  fill($('vat_mode'), RULES.vat_modes, v => v.id, v => v.ru);
-  fill($('payment_method'), RULES.payment_methods, m => m.id, m => m.ru);
-  fill($('payment_preset'), RULES.payment_presets, p => p.id, p => p.label);
-  fill($('route'), Object.entries(RULES.routes), e => e[0], e => e[1].name_ru);
-  fill($('transport'), RULES.transport_modes, t => t.id, t => t.ru);
-  fill($('incoterms'), Object.entries(RULES.incoterms), e => e[0],
-    e => `${e[0]} — ${e[1].name_ru}${e[1].road_ok ? '' : ' (не для фур)'}`);
-  $('incoterms').value = 'DAP';
-  $('vat_mode').value = 'export_0';
-  $('payment_preset').value = '30_70';
+  const food = () => !!(RULES.categories[vals.category] || {}).shelf_life;
 
-  function refreshHs(){
-    const cat = RULES.categories[$('category').value];
-    const opts = [{code:'',ru:'— выбрать —'}].concat(cat.hs_codes || []);
-    $('hs_code_pick').innerHTML = opts.map(c =>
-      `<option value="${c.code}">${c.code ? c.code + ' — ' + c.ru : c.ru}</option>`).join('');
-  }
-  refreshHs();
-  $('hs_code_pick').addEventListener('change', () => {
-    if ($('hs_code_pick').value) { $('hs_code').value = $('hs_code_pick').value; render(); }
-  });
+  const STEPS = [
+    { id: 'number', h: ['What is the contract number?', 'Какой номер у договора?'], f: ['contract_year', 'contract_seq'] },
+    { id: 'signing', h: ['When and where is it signed?', 'Когда и где его подписывают?'], f: ['date', 'place'] },
+    { id: 'supplier', h: ['Who is the supplier?', 'Кто поставщик?'], f: ['supplier_name', 'supplier_country', 'supplier_reg'] },
+    { id: 'supplier_sign', h: ['Who signs for the supplier?', 'Кто подписывает за поставщика?'], f: ['supplier_rep', 'supplier_basis'] },
+    { id: 'supplier_address', h: ["What is the supplier's address?", 'Какой адрес у поставщика?'], f: ['supplier_address'] },
+    { id: 'supplier_bank', h: ['Where does the supplier get paid?', 'Куда платить поставщику?'], f: ['supplier_bank', 'supplier_iban', 'supplier_swift'] },
+    { id: 'buyer', h: ['Who is the buyer?', 'Кто покупатель?'], f: ['buyer_name', 'buyer_country', 'buyer_reg'] },
+    { id: 'buyer_sign', h: ['Who signs for the buyer?', 'Кто подписывает за покупателя?'], f: ['buyer_rep', 'buyer_basis'] },
+    { id: 'buyer_address', h: ["What is the buyer's address?", 'Какой адрес у покупателя?'], f: ['buyer_address'] },
+    { id: 'buyer_bank', h: ['Which bank does the buyer pay from?', 'Из какого банка платит покупатель?'], f: ['buyer_bank', 'buyer_iban', 'buyer_swift'] },
+    { id: 'goods', h: ['What are you selling?', 'Что вы продаёте?'], f: ['category', 'goods_name'] },
+    { id: 'hs', h: ['What is the customs code?', 'Какой код ТН ВЭД?'], f: ['hs_code_pick', 'hs_code', 'origin_country'] },
+    { id: 'qty', h: ['How much, and at what price?', 'Сколько и по какой цене?'], f: ['quantity', 'unit', 'unit_price'] },
+    { id: 'specs', h: ['Anything else about the goods?', 'Что ещё важно о товаре?'], f: ['goods_specs', 'contains_animal_products'] },
+    { id: 'money', h: ['Which currency and VAT?', 'Какая валюта и НДС?'], f: ['currency', 'vat_mode'] },
+    { id: 'pay', h: ['How does the buyer pay?', 'Как платит покупатель?'], f: ['payment_method', 'payment_preset'] },
+    { id: 'route', h: ['Where does it go, and how?', 'Куда и чем везут?'], f: ['route', 'transport'] },
+    { id: 'delivery', h: ['What are the delivery terms?', 'Какие условия поставки?'], f: ['incoterms', 'delivery_place', 'delivery_date'] },
+    { id: 'shelf', h: () => food() ? pick('How long does it keep?', 'Какой срок годности?') : pick('What is the warranty?', 'Какой гарантийный срок?'), f: ['shelf_life_value', 'shelf_life_unit', 'min_remaining_pct', 'warranty_months'] },
+    { id: 'annex', h: ['Add the local content annex?', 'Добавить приложение о местном содержании?'], f: ['local_content'] },
+    { id: 'review', review: true }
+  ];
 
-  /* ---------- состояние ---------- */
-  function readState(){
-    const s = {};
-    for (const f of FIELDS){
-      const el = $(f);
-      if (!el) continue;
-      s[f] = el.type === 'checkbox' ? el.checked : el.value;
-    }
-    return s;
-  }
-
-  /* ---------- рендер превью ---------- */
-  const esc = t => String(t == null ? '' : t)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-
-  function renderDoc(blocks){
-    const out = [];
-    for (const b of blocks){
-      if (b.type === 'title'){
-        out.push(`<h2 class="title">${esc(b.ru)}</h2>`);
-        if (showEn) out.push(`<p class="en" style="text-align:center">${esc(b.en)}</p>`);
-      } else if (b.type === 'h'){
-        out.push(`<h3>${esc(b.ru)}${showEn ? ' <span style="font-weight:400;color:#8a8a8a">/ ' + esc(b.en) + '</span>' : ''}</h3>`);
-      } else if (b.type === 'p'){
-        out.push(`<p>${esc(b.ru)}</p>`);
-        if (showEn) out.push(`<p class="en">${esc(b.en)}</p>`);
-      } else if (b.type === 'table'){
-        const grid = b.rows[0] && b.rows[0].length > 2 ? ' class="grid"' : '';
-        out.push(`<table${grid}>` + b.rows.map(r =>
-          '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') + '</table>');
-      } else if (b.type === 'pagebreak'){
-        out.push('<hr class="pb">');
-      }
-    }
-    return out.join('');
-  }
-
-  function render(){
-    const state = readState();
-    const cat = RULES.categories[state.category];
-    $('shelf_block').style.display = cat.shelf_life ? '' : 'none';
-    $('warranty_block').style.display = cat.shelf_life ? 'none' : '';
-
-    const built = ENGINE.buildContract(state);
-    const d = built.derived;
-
-    $('delivery_place_label').firstChild.textContent = d.deliveryPlaceLabel.ru;
-    $('incoterms_note').textContent = d.incoterms.carrier_ru + '. Риск переходит ' + d.incoterms.risk_ru + '.';
-    const preset = RULES.payment_presets.find(p => p.id === state.payment_preset);
-    $('payment_note').textContent = preset ? preset.note : '';
-
-    const notices = [];
-    for (const w of d.warnings) notices.push(`<div class="notice warn"><b>Проверьте:</b> ${esc(w)}</div>`);
-    for (const q of d.questions) notices.push(`<div class="notice q"><b>Открытый вопрос:</b> ${esc(q.text)}</div>`);
-    $('notices').innerHTML = notices.join('');
-    if (notices.join('') !== lastNotices) { lastNotices = notices.join(''); fadeIn($('notices')); }
-
-    // Главное видно сразу, остальное под «Подробнее». Открытый блок не закрывается при вводе.
-    const wasOpen = !!($('derived').querySelector('details') || {}).open;
-    $('derived').innerHTML = `
-      <div class="main">
-        <div><span class="k">Номер</span><span class="v">${esc(built.number)}</span></div>
-        <div><span class="k">Сумма</span><span class="v">${esc(d.total.toLocaleString('ru-RU',{minimumFractionDigits:2}))} ${esc(state.currency)}</span></div>
-      </div>
-      <div class="words">${esc(d.totalWords.ru)}</div>
-      <details${wasOpen ? ' open' : ''}><summary>Подробнее</summary>
-        <div><span class="k">Документов к отгрузке:</span> ${d.documents.length}</div>
-        <div><span class="k">Страховка:</span> ${d.insuranceRequired ? 'обязательна (' + esc(state.incoterms) + ')' : 'не обязательна'}</div>
-        <div><span class="k">Растаможка ввоза:</span> ${d.importCustoms === 'none' ? 'не требуется (ЕАЭС)' : (d.importCustoms === 'supplier' ? 'Поставщик' : 'Покупатель')}</div>
-        <div><span class="k">Право:</span> ${esc(d.law.ru)}</div>
-        <div><span class="k">Арбитраж:</span> ${esc(d.arbitration.ru)}</div>
-        ${d.excluded.length ? '<div class="excluded">Исключены: ' + d.excluded.map(e => esc(e.ru) + ' (' + esc(e.reason) + ')').join('; ') + '</div>' : ''}
-      </details>`;
-
-    $('doc').innerHTML = renderDoc(built.blocks);
-    window.__lastBuild = built;
-    window.__lastState = state;
-  }
-
-  document.getElementById('form').addEventListener('input', () => { render(); persist(); });
-  document.getElementById('form').addEventListener('change', e => {
-    if (e.target.id === 'category') refreshHs();
-    render(); persist();
-  });
-
-  /* ---------- анкета: один раздел за раз ---------- */
-  const form = $('form');
-  const steps = [...form.querySelectorAll('.step')];
+  /* ---------- values ---------- */
+  const today = () => new Date().toISOString().slice(0, 10);
+  const BASE = {
+    contract_year: '2026', contract_seq: '1', date: '', place: 'Алматы',
+    supplier_name: '', supplier_country: 'Казахстан', supplier_reg: '', supplier_rep: '', supplier_basis: 'Устава', supplier_address: '', supplier_bank: '', supplier_iban: '', supplier_swift: '',
+    buyer_name: '', buyer_country: '', buyer_reg: '', buyer_rep: '', buyer_basis: 'Устава', buyer_address: '', buyer_bank: '', buyer_iban: '', buyer_swift: '',
+    category: Object.keys(RULES.categories)[0], goods_name: '', hs_code_pick: '', hs_code: '', origin_country: 'Казахстан', quantity: '', unit: 'кг', unit_price: '', goods_specs: '', contains_animal_products: false,
+    currency: RULES.currencies[0].code, vat_mode: 'export_0', payment_method: RULES.payment_methods[0].id, payment_preset: '30_70',
+    route: Object.keys(RULES.routes)[0], transport: RULES.transport_modes[0].id, incoterms: 'DAP', delivery_place: '', delivery_date: '',
+    shelf_life_value: '12', shelf_life_unit: 'months', min_remaining_pct: '75', warranty_months: '12', local_content: false
+  };
+  const fresh = () => Object.assign({}, BASE, { date: today() });
+  let vals = fresh();
   let step = 0;
-  const visible = el => { for (let n = el; n && n !== form; n = n.parentElement) if (n.hidden || n.style.display === 'none') return false; return true; };
-  const fieldsOf = s => [...s.querySelectorAll('input,select,textarea')].filter(visible);
-  const finePointer = !!(window.matchMedia && matchMedia('(pointer:fine)').matches);
-
-  function showStep(n, dir, focus){
-    n = Math.max(0, Math.min(steps.length - 1, n));
-    steps.forEach((s, i) => { s.hidden = i !== n; });
-    const s = steps[n];
-    if (dir && !reduced) { s.classList.remove('in-fwd', 'in-back'); void s.offsetWidth; s.classList.add(dir > 0 ? 'in-fwd' : 'in-back'); }
-    step = n;
-    $('stepCount').textContent = `Шаг ${n + 1} из ${steps.length}`;
-    $('btn-prev').style.visibility = n === 0 ? 'hidden' : '';
-    $('btn-next').textContent = n === steps.length - 1 ? 'Скачать DOCX' : 'Далее';
-    if (dir) {
-      form.scrollTop = 0;
-      if (form.getBoundingClientRect().top < 56 && form.scrollIntoView) form.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-    }
-    if (focus) { const f = fieldsOf(s)[0]; if (f) f.focus({ preventScroll: true }); }
-    persist();
-  }
-  $('btn-prev').addEventListener('click', () => showStep(step - 1, -1, finePointer));
-  $('btn-next').addEventListener('click', () => {
-    if (step === steps.length - 1) downloadDocx($('btn-next'));
-    else showStep(step + 1, 1, finePointer);
-  });
-  // Enter: к следующему полю, с последнего поля раздела — к следующему разделу.
-  form.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
-    const t = e.target;
-    if (!t.matches || !t.matches('input,select')) return;
-    e.preventDefault();
-    const fields = fieldsOf(steps[step]);
-    const i = fields.indexOf(t);
-    if (i >= 0 && i < fields.length - 1) fields[i + 1].focus();
-    else if (step < steps.length - 1) showStep(step + 1, 1, true);
-  });
-
-  /* ---------- сохранение в браузере ---------- */
-  const SKEY = 'twh-generator-v1';
-  const ctrls = () => [...form.querySelectorAll('input[id],select[id],textarea[id]')];
-  const snapshot = () => { const v = {}; for (const el of ctrls()) v[el.id] = el.type === 'checkbox' ? el.checked : el.value; return v; };
-  function applyValues(v){
-    if (v.category != null && $('category')) { $('category').value = v.category; refreshHs(); }
-    for (const el of ctrls()){
-      if (el.id === 'category' || !(el.id in v)) continue;
-      if (el.type === 'checkbox') el.checked = !!v[el.id]; else el.value = v[el.id];
-    }
-  }
-  let saveT = 0, ready = false;
-  function saveNow(){
-    clearTimeout(saveT); saveT = 0;
-    if (!ready) return;
-    try { localStorage.setItem(SKEY, JSON.stringify({ v: snapshot(), step, showEn })); } catch(e){}
-  }
-  function persist(){ if (!ready) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
-  window.addEventListener('pagehide', saveNow);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
-
-  /* ---------- DOCX ---------- */
-  async function downloadDocx(btn){
-    if (typeof JSZip === 'undefined'){
-      alert('Файл jszip.min.js не найден рядом с index.html. Положите его в ту же папку или используйте «Печать / PDF».');
-      return;
-    }
-    const built = window.__lastBuild;
-    if (btn.classList.contains('busy')) return;
-    btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true');
-    btn.insertAdjacentHTML('afterbegin', '<span class="work" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
-    try {
-      await DOCX.download(built.blocks, showEn, built.number + '.docx');
-    } catch (e) {
-      alert('Не удалось собрать DOCX: ' + e.message);
-    } finally {
-      const w = btn.querySelector('.work'); if (w) w.remove();
-      btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
-    }
-  }
-
-  /* ---------- кнопки ---------- */
-  $('btn-docx').addEventListener('click', () => downloadDocx($('btn-docx')));
-  $('btn-print').addEventListener('click', () => window.print());
-  const enLabel = () => { $('btn-en').textContent = 'EN текст: ' + (showEn ? 'вкл' : 'выкл'); };
-  $('btn-en').addEventListener('click', () => {
-    showEn = !showEn;
-    enLabel();
-    render(); fadeIn($('doc')); persist();
-  });
+  let showEn = true;
 
   const EXAMPLE = {
     contract_year:2026, contract_seq:1, date:'2026-09-01', place:'Алматы',
@@ -526,49 +194,215 @@
     buyer_address:'г. Ташкент, ул. Амира Темура 15', buyer_bank:'АКБ «Ипотека-банк»',
     buyer_iban:'UZ987654321098765432', buyer_swift:'IPTBUZ22',
     category:'bakery', goods_name:'Вафли сахарные «Артек», СТ РК 1183-2003',
-    hs_code:'1905.32', origin_country:'Казахстан', quantity:18000, unit:'кг', unit_price:2.35,
+    hs_code:'1905.32', hs_code_pick:'1905.32', origin_country:'Казахстан', quantity:18000, unit:'кг', unit_price:2.35,
     goods_specs:'Короб 5 кг, 12 коробов на паллете, влажность не более 4,5%',
     currency:'USD', vat_mode:'export_0', payment_method:'wire', payment_preset:'30_70',
     route:'UZ', transport:'road', incoterms:'DAP',
     delivery_place:'г. Ташкент, ул. Амира Темура 15, склад Покупателя', delivery_date:'2026-09-25',
     shelf_life_value:9, shelf_life_unit:'months', min_remaining_pct:75
   };
-  $('btn-example').addEventListener('click', () => {
-    for (const [k, v] of Object.entries(EXAMPLE)){
-      const el = $(k); if (!el) continue;
-      if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
-    }
-    refreshHs(); $('hs_code_pick').value = EXAMPLE.hs_code; render();
-    fadeIn($('derived')); fadeIn($('doc')); persist();
-  });
 
-  if (!$('date').value) $('date').value = new Date().toISOString().slice(0,10);
-  const DEFAULTS = snapshot();
-
-  // «Начать заново»: без окна подтверждения, второе нажатие в течение 3 секунд.
-  let armed = 0;
-  const restart = $('btn-restart');
-  const disarm = () => { clearTimeout(armed); armed = 0; restart.textContent = 'Начать заново'; restart.classList.remove('armed'); };
-  restart.addEventListener('click', () => {
-    if (!armed) { restart.textContent = 'Точно? Нажмите ещё раз'; restart.classList.add('armed'); armed = setTimeout(disarm, 3000); return; }
-    disarm();
-    try { localStorage.removeItem(SKEY); } catch(e){}
-    applyValues(Object.assign({}, DEFAULTS, { date: new Date().toISOString().slice(0,10) }));
-    showEn = true; enLabel();
-    render(); showStep(0, -1, false); fadeIn($('derived')); fadeIn($('doc'));
-  });
-
-  // Вернуть то, что было введено до обновления страницы.
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch(e){}
-  if (saved && saved.v) {
-    applyValues(saved.v);
-    if (typeof saved.showEn === 'boolean') showEn = saved.showEn;
+  // The engine reads the same fields as before.
+  const ENGINE_FIELDS = Object.keys(BASE).filter(k => k !== 'hs_code_pick');
+  function state(){ const s = {}; for (const f of ENGINE_FIELDS) s[f] = vals[f]; return s; }
+  function build(){
+    const s = state();
+    const built = ENGINE.buildContract(s);
+    window.__lastBuild = built; window.__lastState = s;
+    return built;
   }
-  enLabel();
-  render();
+
+  /* ---------- saving ---------- */
+  const SKEY = 'twh-generator-v2', OLD_KEY = 'twh-generator-v1';
+  let saveT = 0, ready = false;
+  function saveNow(){ clearTimeout(saveT); saveT = 0; if (!ready) return; UI.store.set(SKEY, JSON.stringify({ v: vals, step: STEPS[step].id, showEn })); }
+  const persist = () => { if (!ready) return; clearTimeout(saveT); saveT = setTimeout(saveNow, 250); };
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+  function restore(){
+    let saved = null;
+    try { saved = JSON.parse(UI.store.get(SKEY) || 'null'); } catch(e){}
+    if (!saved) {
+      // v1 kept the same field ids and the index of one of 7 sections.
+      let old = null;
+      try { old = JSON.parse(UI.store.get(OLD_KEY) || 'null'); } catch(e){}
+      if (old && old.v) {
+        const first = ['number', 'supplier', 'buyer', 'goods', 'money', 'route', 'shelf'];
+        saved = { v: old.v, step: first[old.step] || 'number', showEn: old.showEn };
+      }
+      UI.store.del(OLD_KEY);
+    }
+    if (!saved || !saved.v) return;
+    for (const k of Object.keys(BASE)) if (k in saved.v) vals[k] = typeof BASE[k] === 'boolean' ? !!saved.v[k] : String(saved.v[k] == null ? '' : saved.v[k]);
+    if (typeof saved.showEn === 'boolean') showEn = saved.showEn;
+    const i = STEPS.findIndex(s => s.id === saved.step);
+    if (i >= 0) step = i;
+  }
+
+  /* ---------- rendering ---------- */
+  const label = f => typeof F[f].l === 'function' ? F[f].l() : pick(F[f].l[0], F[f].l[1]);
+  function fieldHtml(f){
+    const d = F[f], v = vals[f], hid = d.when && !d.when() ? ' style="display:none"' : '';
+    if (d.t === 'checkbox') return `<label class="check" data-wrap="${f}"${hid}><input type="checkbox" id="${f}" data-f="${f}"${v ? ' checked' : ''}><span>${esc(label(f))}</span></label>`;
+    let ctl;
+    if (d.t === 'select') ctl = `<select id="${f}" data-f="${f}">${d.o().map(([k, txt]) => `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(txt)}</option>`).join('')}</select>`;
+    else if (d.t === 'textarea') ctl = `<textarea id="${f}" data-f="${f}" rows="3">${esc(v)}</textarea>`;
+    else ctl = `<input id="${f}" data-f="${f}" type="${d.t || 'text'}"${d.t === 'number' ? ' step="any" inputmode="decimal"' : ''} value="${esc(v)}" autocomplete="off">`;
+    const hint = d.hint ? `<span class="hint" data-hint="${f}">${esc(d.hint())}</span>` : '';
+    return `<label class="field" data-wrap="${f}"${hid}><span data-label="${f}">${esc(label(f))}</span>${ctl}${hint}</label>`;
+  }
+  const head = s => typeof s.h === 'function' ? s.h() : pick(s.h[0], s.h[1]);
+  function stepHtml(){
+    const s = STEPS[step];
+    if (s.review) return reviewHtml();
+    const fields = s.f.map(fieldHtml).join('');
+    const checks = s.f.every(f => F[f].t === 'checkbox');
+    return `<h1 class="q">${esc(head(s))}</h1>
+      ${checks ? `<div class="checks">${fields}</div>` : fields}
+      <div class="actions"><button type="button" class="btn" id="btn-next">${esc(t('next'))}</button>${step > 0 ? `<button type="button" class="quiet" id="btn-prev">${esc(t('back'))}</button>` : ''}</div>
+      <div class="below"><button type="button" class="textlink" id="btn-preview">${esc(t('preview'))}</button>${step === 0 ? `<button type="button" class="textlink" id="btn-example">${esc(t('example'))}</button>` : ''}</div>`;
+  }
+  const OPEN_Q_EN = { en_text: 'The English text of clauses 6.2, 5.1.8, 5.1.9 and 12.6 was not part of template v1.1 and is translated here. Bekmyrza is proofreading it separately (email of 06.09.2026).' };
+  const EXCL_EN = r => r === 'готовая выпечка, не сырьё' ? 'baked goods, not raw material'
+    : r === 'нет мяса, молока и яиц в составе' ? 'no meat, milk or eggs'
+    : /страхование не обязательно/.test(r) ? r.split(':')[0] + ': insurance is optional under Incoterms 2020' : UI.clean(r);
+  function reviewHtml(){
+    const built = build(), d = built.derived;
+    const total = d.total.toLocaleString(pick('en-US', 'ru-RU'), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const items = d.warnings.map(w => `<p class="note">${esc(UI.tr(w))}</p>`)
+      .concat(d.questions.map(q => `<p class="note">${esc(pick(OPEN_Q_EN[q.id] || q.text, UI.clean(q.text)))}</p>`)).join('');
+    const notes = items ? `<h2 class="h2">${esc(t('check'))}</h2>${items}` : '';
+    const ins = d.insuranceRequired ? t('insYes', { i: vals.incoterms }) : t('insNo');
+    const cus = d.importCustoms === 'none' ? t('customsNone') : pick(d.importCustoms === 'supplier' ? 'by the supplier' : 'by the buyer', d.importCustoms === 'supplier' ? 'Поставщик' : 'Покупатель');
+    const exc = d.excluded.map(e => UI.docName((RULES.documents.find(x => x.id === e.id) || { ru: e.ru }).ru) + ' (' + pick(EXCL_EN(e.reason), UI.clean(e.reason)) + ')').join('; ');
+    return `<h1 class="q">${esc(t('review'))}</h1>
+      <ul class="kv">
+        <li><span class="k">${esc(t('number'))}</span><span class="v">${esc(built.number)}</span></li>
+        <li><span class="k">${esc(t('total'))}</span><span class="v">${esc(total)} ${esc(vals.currency)}</span><span class="small" style="display:block;margin-top:4px">${esc(UI.clean(pick(d.totalWords.en, d.totalWords.ru)))}</span></li>
+      </ul>
+      ${notes}
+      <details class="more"><summary>${esc(t('details'))}</summary><ul class="plain">
+        <li>${esc(t('docsCount', { n: d.documents.length }))}</li><li>${esc(t('insurance', { v: ins }))}</li><li>${esc(t('customs', { v: cus }))}</li>
+        <li>${esc(t('law', { v: UI.clean(pick(d.law.en, d.law.ru)) }))}</li><li>${esc(t('arb', { v: UI.clean(pick(d.arbitration.en, d.arbitration.ru)) }))}</li>
+        ${exc ? `<li>${esc(t('excluded', { v: exc }))}</li>` : ''}</ul></details>
+      <div class="checks"><label class="check"><input type="checkbox" id="btn-en"${showEn ? ' checked' : ''}><span>${esc(t('showEn'))}</span></label></div>
+      <div class="actions"><button type="button" class="btn" id="btn-docx">${esc(t('docx'))}</button><button type="button" class="btn btn-secondary" id="btn-print">${esc(t('print'))}</button><button type="button" class="quiet" id="btn-prev">${esc(t('back'))}</button></div>
+      <div class="below"><button type="button" class="textlink" id="btn-restart">${esc(t('restart'))}</button><a class="textlink" href="deal/">${esc(t('deal'))}</a></div>
+      <div class="doc-wrap"><article class="doc" id="doc">${UI.blocksHtml(built.blocks, showEn)}</article></div>`;
+  }
+
+  function show(dir, focus){
+    step = Math.max(0, Math.min(STEPS.length - 1, step));
+    const pane = UI.swap($('stage'), stepHtml(), dir);
+    const s = STEPS[step];
+    $('stepCount').textContent = t('stepOf', { n: step + 1, m: STEPS.length });
+    $('bar').style.width = ((step + 1) / STEPS.length * 100).toFixed(2) + '%';
+    wire(pane);
+    if (!s.review) build();
+    if (focus) UI.focusFirst(pane, focus === 'force');
+    persist();
+  }
+  const go = (d, focus) => { if (step + d < 0 || step + d > STEPS.length - 1) return; step += d; show(d, focus); };
+
+  // Live bits inside the current step: dependent labels, hints and blocks.
+  function refreshLive(pane){
+    if (!pane) return;
+    for (const f of Object.keys(F)) {
+      const wrap = pane.querySelector(`[data-wrap="${f}"]`);
+      if (!wrap) continue;
+      if (F[f].when) wrap.style.display = F[f].when() ? '' : 'none';
+      const lab = wrap.querySelector(`[data-label="${f}"]`); if (lab) lab.textContent = label(f);
+      const h = wrap.querySelector(`[data-hint="${f}"]`); if (h) h.textContent = F[f].hint();
+    }
+    const q = pane.querySelector('.q'); if (q && !STEPS[step].review) q.textContent = head(STEPS[step]);
+  }
+
+  function wire(pane){
+    const on = (id, fn) => { const el = pane.querySelector('#' + id); if (el) el.addEventListener('click', fn); };
+    on('btn-next', () => go(1, true));
+    on('btn-prev', () => go(-1, true));
+    on('btn-preview', openPreview);
+    on('btn-example', () => {
+      for (const [k, v] of Object.entries(EXAMPLE)) vals[k] = typeof BASE[k] === 'boolean' ? !!v : String(v);
+      show(0); UI.toast(t('exampleDone'));
+    });
+    on('btn-docx', () => downloadDocx(pane.querySelector('#btn-docx')));
+    on('btn-print', () => window.print());
+    const en = pane.querySelector('#btn-en');
+    if (en) en.addEventListener('change', () => { showEn = en.checked; const doc = pane.querySelector('#doc'); if (doc) doc.innerHTML = UI.blocksHtml(build().blocks, showEn); persist(); });
+    UI.twice(pane.querySelector('#btn-restart'), t('restartAgain'), () => {
+      UI.store.del(SKEY);
+      vals = fresh(); showEn = true; step = 0; show(-1);
+      UI.toast(t('restartDone'));
+    });
+  }
+
+  // Typing saves at once; dependent hints follow.
+  function onField(e){
+    const el = e.target, f = el.dataset && el.dataset.f;
+    if (!f) return;
+    vals[f] = el.type === 'checkbox' ? el.checked : el.value;
+    if (f === 'category') {
+      const codes = ((RULES.categories[vals.category] || {}).hs_codes || []).map(c => c.code);
+      if (!codes.includes(vals.hs_code_pick)) vals.hs_code_pick = '';
+    }
+    if (f === 'hs_code_pick' && vals.hs_code_pick) {
+      vals.hs_code = vals.hs_code_pick;
+      const h = $('hs_code'); if (h) h.value = vals.hs_code;
+    }
+    refreshLive($('stage').querySelector('.pane:not(.leaving)'));
+    persist();
+  }
+  $('stage').addEventListener('input', onField);
+  $('stage').addEventListener('change', onField);
+
+  // Enter moves to the next field; on the last field it continues.
+  $('stage').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    const el = e.target;
+    if (!el.matches || !el.matches('input:not([type=checkbox]),select')) return;
+    if (STEPS[step].review) return;
+    e.preventDefault();
+    const list = UI.fields($('stage').querySelector('.pane:not(.leaving)'));
+    const i = list.indexOf(el);
+    if (i >= 0 && i < list.length - 1) list[i + 1].focus();
+    else go(1, 'force');
+  });
+
+  /* ---------- preview sheet and DOCX ---------- */
+  function openPreview(){
+    const built = build();
+    UI.sheet.open(t('sheetTitle', { n: built.number }), UI.blocksHtml(built.blocks, showEn), btn => downloadDocx(btn));
+  }
+  function downloadDocx(btn){
+    if (typeof JSZip === 'undefined') { UI.toast(t('noZip'), true); return; }
+    const built = build();
+    return UI.busy(btn, async () => {
+      try { await DOCX.download(built.blocks, showEn, built.number + '.docx'); }
+      catch (e) { UI.toast(t('docxFail', { e: e.message }), true); }
+    });
+  }
+
+  /* ---------- language and page text ---------- */
+  function texts(){
+    document.title = pick('TWH supply contract generator', 'TWH, генератор договора поставки');
+    document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+    $('btn-help').setAttribute('aria-label', t('help'));
+    $('introTitle').textContent = t('introTitle');
+    $('introText').innerHTML = t('introText');
+    $('introOk').textContent = t('gotIt');
+    $('sheetDocx').textContent = t('docx');
+    document.querySelector('.sheet-x').setAttribute('aria-label', t('close'));
+  }
+  let started = false;
+  UI.onLang(() => { if (!started) return; texts(); show(0); if (UI.sheet.isOpen()) openPreview(); });
+
+  restore();
   ready = true;
-  showStep(saved && Number.isInteger(saved.step) ? saved.step : 0, 0, false);
+  UI.header({ introKey: 'twh-intro-generator' });
+  texts();
+  started = true;
+  show(0);
 })();
 </script>
 </body>

@@ -14,113 +14,127 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-  /* Оформление в стиле Team Tuner. Документы в окне (.doc) оформлены как раньше. */
-  :root{--ink:#292827;--soft:rgba(20,20,19,.62);--line:rgba(20,20,19,.1);--paper:#f7f5f2;--white:#fff;
-    --night:#141312;--card:#1e1d1b;--cardline:rgba(255,255,255,.1);--moon:#f4f1ea;--moondim:rgba(244,241,234,.6);
-    --amber:#f5b544;--band:#fbefd6;--ok:#2f9e8c;--bad:#e0603f;
+  /* Белый холст, почти чёрный текст, тонкие линии, цветные блоки вместо теней.
+     Заголовки не жирнее 500. Документы в окне (.doc) оформлены как раньше. */
+  :root{--ink:#292827;--body:#3a3936;--soft:#6f6c67;--line:#e4e1dc;--line-strong:#c9c5be;
+    --paper:#f7f5f2;--white:#fff;--band:#fbefd6;--amber:#f5b544;--focus:#b97a10;
+    --ok:#2f7d6e;--bad:#b4472a;--sup:#8a5a00;--buyer:#3d5a80;--buyer-bg:#eaf0f7;
     --sans:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
-    --shadow:0 1px 2px rgba(20,20,19,.06),0 12px 40px rgba(20,20,19,.08);--ease:cubic-bezier(.2,.8,.2,1);
-    --gut:max(24px,calc((100% - 1180px)/2 + 24px));
-    --sup:#9a6400;--buyer:#3d5a80;--buyer-bg:rgba(61,90,128,.09);
-    /* старые имена */
-    --bg:var(--paper);--panel:var(--white);--muted:var(--soft);--accent:var(--ink);--warn:#8a5a00;--warn-bg:var(--band)}
+    --ease:cubic-bezier(.2,.8,.2,1);--fast:150ms;--gut:max(20px,calc((100% - 1040px)/2 + 24px))}
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   html{scroll-behavior:smooth}
-  body{margin:0;background:var(--paper);color:var(--ink);font:360 16px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
-  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  body{margin:0;background:var(--white);color:var(--ink);font:400 15px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:inherit}
+  b,strong,th{font-weight:500}
+  .doc b,.doc strong{font-weight:700}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  @keyframes in-fwd{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes in-back{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
   @keyframes grow{from{width:0}}
-  .fade{animation:fade .35s ease-out}
+  .fade{animation:in .2s ease-out}
+  .in-fwd{animation:in-fwd .22s var(--ease)}
+  .in-back{animation:in-back .22s var(--ease)}
 
-  /* тёмная шапка и полоса «Ваш ход» */
-  header{position:sticky;top:0;z-index:20;background:var(--night);color:var(--moon);min-height:64px;padding:10px var(--gut);
-    display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--cardline)}
-  header h1{font:600 17px/1.2 var(--sans);margin:0;letter-spacing:-.1px}
-  .ref{color:var(--moondim);font-size:14px}
+  /* верхняя строка */
+  header{position:sticky;top:0;z-index:20;background:var(--white);border-bottom:1px solid var(--line);min-height:56px;padding:8px var(--gut);
+    display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  header h1{font:500 16px/1 var(--sans);margin:0}
+  .ref{color:var(--soft);font-size:13px}
   .sp{flex:1}
-  .top{background:var(--night);color:var(--moon);padding:28px var(--gut) 76px}
+  .who{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--soft);font-weight:400;margin:0}
+  .who select{width:auto;min-width:240px;max-width:320px;margin:0;height:34px;font-size:14px}
 
-  button{font:500 15px var(--sans);height:40px;padding:0 16px;border-radius:10px;border:0;cursor:pointer;color:var(--ink);
+  button{font:500 15px var(--sans);height:44px;padding:0 18px;border-radius:10px;cursor:pointer;color:var(--ink);
     display:inline-flex;align-items:center;justify-content:center;gap:8px;vertical-align:middle;white-space:nowrap;
-    background:var(--white);box-shadow:inset 0 0 0 1px var(--line);transition:background .2s,color .2s,box-shadow .2s,opacity .2s,transform .12s}
-  button:hover{background:rgba(20,20,19,.04)}
+    background:var(--white);border:1px solid var(--line);transition:background var(--fast),border-color var(--fast),color var(--fast),transform 120ms}
+  button:hover{border-color:var(--line-strong)}
   button:active{transform:translateY(1px)}
-  button.primary{background:var(--ink);color:#fff;box-shadow:none}
-  button.primary:hover{background:#000}
-  button.link{height:auto;border:0;box-shadow:none;background:none;color:var(--ink);padding:2px 4px;text-decoration:underline;text-decoration-color:rgba(20,20,19,.3);text-underline-offset:3px;font-weight:400}
-  button.link:hover{background:none;text-decoration-color:var(--ink)}
-  header button{background:transparent;color:var(--moon);box-shadow:inset 0 0 0 1px var(--cardline)}
-  header button:hover{background:rgba(255,255,255,.08)}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  button.primary:hover{background:#000;border-color:#000}
+  button.sm{height:34px;padding:0 12px;font-size:14px;border-radius:8px}
+  button.busy{cursor:progress}
+  button.link{height:auto;border:0;background:none;color:var(--ink);padding:2px 0;font-weight:400;font-size:14px;
+    text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+  button.link:hover{text-decoration-color:var(--ink)}
+  button.link.quiet{color:var(--soft)}
+  button.link.armed{color:var(--bad);text-decoration-color:var(--bad)}
 
-  .roles{display:flex;background:var(--paper);border-radius:10px;padding:3px}
-  .roles button{height:34px;box-shadow:none;background:none;color:var(--soft);border-radius:8px}
-  .roles button.on{background:var(--white);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  /* «работаю»: четыре полоски */
+  .work{display:inline-flex;align-items:center;gap:2px;height:12px}
+  .work i{display:block;width:3px;height:4px;border-radius:1px;background:currentColor;animation:work 1s ease-in-out infinite}
+  .work i:nth-child(2){animation-delay:.15s}.work i:nth-child(3){animation-delay:.3s}.work i:nth-child(4){animation-delay:.45s}
+  @keyframes work{0%,100%{height:4px}50%{height:12px}}
 
-  main{max-width:none;margin:0;padding:0 var(--gut) 72px}
-  .turn{border-radius:16px;padding:20px 22px;margin:0 auto;background:var(--card);border:1px solid var(--cardline);color:var(--moon);box-shadow:0 30px 80px rgba(0,0,0,.35)}
-  .turn h2{font-size:13px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px;color:var(--amber)}
-  body.as-buyer .turn h2{color:#a9c4e4}
-  .turn .acts{display:flex;flex-direction:column;gap:10px}
-  .act{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:17px}
-  .act input{width:240px;margin:0;background:rgba(255,255,255,.06);border-color:var(--cardline);color:var(--moon)}
-  .act input::placeholder{color:var(--moondim)}
-  .act input:focus{border-color:var(--moon);box-shadow:0 0 0 3px rgba(244,241,234,.12)}
-  .turn button{height:44px;padding:0 18px;background:transparent;color:var(--moon);box-shadow:inset 0 0 0 1px var(--cardline)}
-  .turn button:hover{background:rgba(255,255,255,.08)}
-  .turn button.primary{background:var(--moon);color:var(--night);box-shadow:none}
-  .turn button.primary:hover{background:#fff}
-  .wait{color:var(--moondim);font-size:17px}
+  main{padding:28px var(--gut) 64px}
 
-  /* цифры: одна карточка с колонками, а не плитки */
-  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin:-44px 0 28px;position:relative;background:var(--white);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
-  .stat{padding:18px 20px;border-right:1px solid var(--line)}
-  .stat:last-child{border-right:0}
-  .stat .k{font-size:14px;color:var(--soft)} .stat .v{font:440 22px/1.2 var(--sans);letter-spacing:-.4px;margin-top:4px;font-variant-numeric:tabular-nums}
+  /* «Ваш ход»: одно следующее действие крупно */
+  .turn{background:var(--band);border-radius:12px;padding:24px 28px;margin:0 0 28px}
+  body.as-buyer .turn{background:var(--buyer-bg)}
+  .turn-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}
+  .turn h2{font:500 13px/1.2 var(--sans);letter-spacing:.08em;text-transform:uppercase;margin:0;color:var(--sup)}
+  body.as-buyer .turn h2{color:var(--buyer)}
+  .turn .who-line{font-size:13px;color:var(--soft)}
+  .act{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .act.main{flex-direction:column;align-items:flex-start;gap:16px}
+  .act.main .act-t{font:400 24px/1.3 var(--sans);letter-spacing:-.3px;margin:0;max-width:760px}
+  .act-do{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .act input{width:260px;margin:0;background:var(--white)}
+  .more{margin-top:20px;padding-top:16px;border-top:1px solid rgba(41,40,39,.12);display:flex;flex-direction:column;gap:10px}
+  .more .act{font-size:15px}
+  .more .act-t{margin:0;flex:1;min-width:220px}
+  .more .act button{height:36px;padding:0 14px;font-size:14px;border-radius:8px}
+  .wait{color:var(--body);font-size:20px;line-height:1.35;margin:0}
+  .more .wait{font-size:15px;color:var(--soft)}
 
-  /* вкладки: сегментированный переключатель */
-  nav.tabs{display:flex;gap:2px;background:rgba(20,20,19,.05);border-radius:12px;padding:4px;margin-bottom:20px;flex-wrap:wrap;width:fit-content;max-width:100%}
-  nav.tabs button{height:38px;box-shadow:none;background:none;border-radius:9px;padding:0 14px;color:var(--soft);font-size:15px}
-  nav.tabs button:hover{color:var(--ink);background:rgba(255,255,255,.55)}
-  nav.tabs button.on{background:var(--white);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+  /* вкладки: тихие, текстом */
+  nav.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:24px;overflow-x:auto;scrollbar-width:none}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs button{flex:none;height:40px;padding:0;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--soft);font-size:14px;font-weight:400;margin-bottom:-1px}
+  nav.tabs button:hover{color:var(--ink)}
+  nav.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+  nav.tabs button:active{transform:none}
   .muted-tab{opacity:.45}
 
-  .panel{background:var(--white);border-radius:16px;box-shadow:var(--shadow);padding:24px;margin-bottom:20px}
-  .panel h3{margin:0 0 12px;font:500 21px/1.25 var(--sans);letter-spacing:-.3px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .panel{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:24px;margin-bottom:16px}
+  .panel h3{margin:0 0 6px;font:400 22px/1.25 var(--sans);letter-spacing:-.3px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .panel>p{margin:10px 0}
-  table.t{border-collapse:collapse;width:100%;font-size:15px}
+  .panel>p.note:first-of-type{margin-top:0}
+  .empty{padding:56px 16px;text-align:center;color:var(--soft);font-size:15px}
+  table.t{border-collapse:collapse;width:100%;font-size:14px}
   table.t th{text-align:left;font-weight:500;color:var(--soft);font-size:13px;border-bottom:1px solid var(--line);padding:8px 10px}
-  table.t td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top;transition:background .2s}
+  table.t td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
   table.t tr:last-child td{border-bottom:0}
-  table.t tr:hover td{background:rgba(20,20,19,.02)}
-  .pill{display:inline-block;font-size:13px;font-weight:500;padding:3px 10px;border-radius:20px;background:var(--paper);color:var(--soft);white-space:nowrap;vertical-align:middle}
-  .pill.good{background:rgba(47,158,140,.12);color:#1f6f62}.pill.mid{background:var(--band);color:#8a5a00}.pill.blue{background:var(--buyer-bg);color:var(--buyer)}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-  .kv div{margin:4px 0}.kv .k{color:var(--soft)}
-  label{font-size:14px;color:var(--soft);display:block}
-  input,select{font:400 15px/1.4 var(--sans);height:42px;padding:8px 12px;border:1px solid rgba(20,20,19,.14);border-radius:10px;width:100%;margin-top:5px;background:var(--white);color:var(--ink);
-    transition:border-color .2s,box-shadow .2s,background .2s}
-  input:hover,select:hover{border-color:rgba(20,20,19,.28)}
-  input:focus,select:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 3px rgba(20,20,19,.08)}
-  input[type=checkbox]{accent-color:var(--ink);height:auto;width:auto}
+  .pill{display:inline-block;font-size:12px;font-weight:500;padding:2px 8px;border-radius:6px;background:var(--paper);border:1px solid var(--line);color:var(--soft);white-space:nowrap;vertical-align:middle}
+  .pill.good{background:#e7f2ef;border-color:#cfe4de;color:#1f6f62}.pill.mid{background:var(--band);border-color:#f1dcb0;color:#8a5a00}.pill.blue{background:var(--buyer-bg);border-color:#d3deeb;color:var(--buyer)}
+  label{font-size:14px;font-weight:500;color:var(--body);display:block}
+  input,select{font:400 15px/1.4 var(--sans);height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;width:100%;margin-top:6px;background:var(--white);color:var(--ink);
+    transition:border-color var(--fast),background var(--fast)}
+  input:hover,select:hover{border-color:var(--line-strong)}
+  input:focus,select:focus{outline:0;border-color:var(--focus)}
+  input[type=checkbox]{accent-color:var(--ink);height:auto;width:auto;flex:none}
   .items td input{margin:0}
-  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
-  .row>label{flex:1;min-width:150px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+  .row>label{flex:1;min-width:160px}
   .note{font-size:14px;color:var(--soft)}
-  main>p.note{margin:32px 0 0;max-width:760px;line-height:1.55}
-  main>p.note a{color:var(--ink)}
+  .mono{font-family:var(--mono);font-size:12px}
+  summary{cursor:pointer;font-size:14px;color:var(--soft);width:fit-content;transition:color var(--fast)}
+  summary:hover{color:var(--ink)}
+  details[open]>summary~*{animation:in .2s ease-out}
+  details.more-info{margin:8px 0}
+  details.more-info p{margin:8px 0 0;font-size:14px;color:var(--soft);max-width:720px}
   .timeline{list-style:none;margin:0;padding:0}
-  .timeline li{padding:12px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:150px 140px 1fr;gap:12px;font-size:15px}
+  .timeline li{padding:12px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:150px 140px 1fr;gap:12px;font-size:14px}
   .timeline li:last-child{border-bottom:0}
-  .who-supplier{color:var(--sup);font-weight:600}.who-buyer{color:var(--buyer);font-weight:600}.who-system{color:var(--soft)}.who-bank{color:var(--ok);font-weight:600}
-  .bank-ok{color:#1f7d6e}.bank-no{color:#c04a2c}.checks-list{margin:6px 0 0;padding-left:18px;font-size:14px}.checks-list li{margin:3px 0}
-  details.ev summary{cursor:pointer;color:var(--ink);font-size:14px;text-decoration:underline;text-decoration-color:rgba(20,20,19,.3);text-underline-offset:3px}
-  details.ev[open]>*:not(summary){animation:fade .35s ease-out}
-  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--night);color:var(--moon);padding:12px 18px;border-radius:12px;max-width:680px;font-size:15px;display:none;z-index:50;box-shadow:0 12px 40px rgba(20,20,19,.25);animation:toast .35s ease-out}
+  .who-supplier{color:var(--sup);font-weight:500}.who-buyer{color:var(--buyer);font-weight:500}.who-system{color:var(--soft)}.who-bank{color:var(--ok);font-weight:500}
+  .bank-ok{color:var(--ok)}.bank-no{color:var(--bad)}.checks-list{margin:6px 0 0;padding-left:18px;font-size:14px}.checks-list li{margin:3px 0}
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;max-width:min(680px,calc(100% - 32px));font-size:15px;display:none;z-index:50;animation:toast .2s ease-out}
   @keyframes toast{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
-  #toast.bad{background:var(--bad);color:#fff}
-  dialog{border:0;border-radius:16px;padding:0;max-width:900px;width:92vw;box-shadow:0 30px 90px rgba(0,0,0,.35);overflow:hidden}
-  dialog[open]{animation:fade .35s ease-out}
-  dialog::backdrop{background:rgba(20,19,18,.55)}
-  dialog .dh{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;font-size:17px}
+  #toast.bad{background:var(--bad)}
+  dialog{border:1px solid var(--line);border-radius:12px;padding:0;max-width:900px;width:92vw;overflow:hidden}
+  dialog[open]{animation:in .2s ease-out}
+  dialog::backdrop{background:rgba(24,29,38,.45)}
+  dialog .dh{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;font-size:16px}
   dialog .dh b{font-weight:500}
   /* документ: шрифты и отступы прежние */
   .doc{padding:26px 32px;font-family:Georgia,"Times New Roman",serif;font-size:13.5px;line-height:1.55;max-height:75vh;overflow:auto}
@@ -128,47 +142,54 @@
   .doc p{margin:0 0 8px;text-align:justify}.doc .en{color:#7a7a7a;font-style:italic;font-size:12.5px;margin-top:-4px}
   .doc table{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:12.5px}.doc td{border:1px solid #cfcdc8;padding:4px 7px;vertical-align:top}
   .doc hr{border:0;border-top:1px dashed #cfcdc8;margin:20px 0}
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-  .card{background:var(--paper);border:1.5px solid transparent;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px;transition:border-color .2s,background .2s}
-  .card:hover{border-color:rgba(20,20,19,.25)}
-  .card.sel{border-color:var(--ink);background:var(--white)}
-  .card h4{margin:0;font-size:17px;font-weight:500}.card .price{font:440 21px/1.2 var(--sans);letter-spacing:-.3px;font-variant-numeric:tabular-nums}
-  .card button{margin-top:auto;align-self:flex-start}
-  .chips{display:flex;flex-wrap:wrap;gap:4px}.chips .pill{font-size:12px}
-  .checks{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:8px 0}
-  .checks label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:15px}.checks input{width:auto;margin-top:4px}
+
+  /* каталог: список, а не сетка карточек */
+  .sup{margin-top:24px}
+  .sup-head{padding-bottom:8px;border-bottom:1px solid var(--line)}
+  .sup-head h4{margin:0 0 2px;font-size:16px;font-weight:500}
+  .prod{display:flex;gap:16px;align-items:flex-start;padding:14px 10px;margin:0 -10px;border-bottom:1px solid var(--line);border-radius:8px;transition:background var(--fast)}
+  .prod.sel{background:var(--band)}
+  .prod-main{flex:1;min-width:0}
+  .prod h4{margin:2px 0;font-size:16px;font-weight:500}
+  .prod .meta{display:flex;gap:12px;font-size:12px;color:var(--soft)}
+  .prod-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+  .price{font:400 18px/1.2 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;margin:8px 0 12px}
+  .checks label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:15px;font-weight:400;cursor:pointer}.checks input{margin-top:4px}
   .src{font-size:12px;font-weight:500;color:var(--buyer);background:var(--buyer-bg);border-radius:6px;padding:2px 8px;white-space:nowrap}
-  .offer{background:var(--paper);border-radius:12px;padding:16px;margin-top:12px}
-  .offer table.t td,.offer table.t th{background:none}
-  .who{display:flex;gap:10px;align-items:center}
-  .who .note{color:var(--moondim)}
-  .who select{width:auto;min-width:260px;margin:0;height:40px;background:rgba(255,255,255,.06);border-color:var(--cardline);color:var(--moon)}
-  .who select:focus{border-color:var(--moon);box-shadow:0 0 0 3px rgba(244,241,234,.12)}
-  .who select option,.who select optgroup{color:var(--ink);background:#fff}
-  .bar{height:8px;background:rgba(20,20,19,.06);border-radius:4px;overflow:hidden;width:120px;display:inline-block;vertical-align:middle;margin-right:8px}
-  .bar i{display:block;height:100%;border-radius:4px;background:var(--ink);animation:grow 1.2s var(--ease)}
+  .offer{background:var(--paper);border-radius:10px;padding:16px;margin-top:12px}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;width:100px;display:inline-block;vertical-align:middle;margin-right:8px}
+  .bar i{display:block;height:100%;border-radius:3px;background:var(--ink);animation:grow .8s var(--ease)}
   .factors{font-size:14px;color:var(--soft);margin:4px 0 0;padding-left:16px}
   .factors li{margin:2px 0}
-  .best{color:#1f6f62;font-weight:600}
-  .sup-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:22px 0 10px;flex-wrap:wrap}
-  .sup-head h4{margin:0;font-size:17px;font-weight:500}
-  @media (max-width:860px){.stats{grid-template-columns:repeat(2,1fr)}.stat{border-bottom:1px solid var(--line)}.stat:nth-child(2n){border-right:0}.grid2{grid-template-columns:1fr}.timeline li{grid-template-columns:1fr;gap:2px}}
+
+  /* длинные формы: одна группа за раз */
+  .wiz-top{display:flex;gap:12px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+  .wiz-top h3{margin:0}
+  .count{font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+  .wstep h4{font:400 18px/1.3 var(--sans);margin:0 0 14px;color:var(--body)}
+  .nav{display:flex;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+  .nav .sp{flex:1}
+
+  .foot{margin-top:40px;display:flex;gap:24px;align-items:baseline;flex-wrap:wrap;font-size:14px;color:var(--soft)}
+  .foot details{flex:1;min-width:240px}
+  .foot p{margin:8px 0 0;max-width:720px;line-height:1.55}
+
+  @media (max-width:860px){.timeline li{grid-template-columns:1fr;gap:2px}}
   @media (max-width:720px){
-    header{padding:10px 16px;gap:8px 10px}
-    header h1{font-size:16px}
-    .who{width:100%;flex-wrap:wrap}.who .note{width:100%}
-    .who select{min-width:0;flex:1}
-    .top{padding:18px 12px 64px}
-    main{padding:0 12px 48px}
-    .turn{padding:16px}
-    .act{font-size:16px}.act input{width:100%}
-    .stat{padding:14px 16px}.stat .v{font-size:18px}
-    nav.tabs{flex-wrap:nowrap;overflow-x:auto;width:100%;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-    nav.tabs::-webkit-scrollbar{display:none}
-    nav.tabs button{flex:none}
+    header{padding:8px 12px;gap:8px}
+    .who{width:100%;order:5}.who>span{display:none}
+    .who select{min-width:0;max-width:none;flex:1}
+    main{padding:16px 12px 48px}
+    .turn{padding:18px}
+    .act.main .act-t{font-size:20px}
+    .act input{width:100%}
+    .act-do{width:100%}
     .panel{padding:18px;overflow-x:auto}
     .panel h3{font-size:19px}
     .checks{grid-template-columns:1fr}
+    .prod{flex-direction:column;gap:8px}
+    .prod-side{align-items:flex-start}
     .doc{padding:20px 16px}
   }
   @media (prefers-reduced-motion:reduce){
@@ -179,18 +200,16 @@
 </head>
 <body>
 <header>
-  <h1>TWH · Trading Ways Hub</h1>
+  <h1>TWH</h1>
   <span class="ref" id="dealref"></span>
   <span class="sp"></span>
-  <div class="who"><span class="note">Вы действуете как</span><select id="acting"></select>
-    <button id="goReg">+ Компания</button></div>
-  <button id="reset" title="Начать демо заново">Сбросить демо</button>
+  <label class="who"><span>Вы действуете как</span><select id="acting"></select></label>
+  <button id="goReg" class="sm">+ Компания</button>
+  <button id="reset" class="link quiet" title="Начать демо заново">Сбросить демо</button>
 </header>
 
-<div class="top"><section class="turn" id="turn"></section></div>
-
 <main>
-  <section class="stats" id="stats"></section>
+  <section class="turn" id="turn"></section>
   <nav class="tabs" id="tabs">
     <button data-tab="catalog">Каталог</button>
     <button data-tab="rfq">Запросы и подбор</button>
@@ -202,10 +221,13 @@
     <button data-tab="companies">Компании</button>
   </nav>
   <section id="view"></section>
-  <p class="note">Прототип v0.4 по архитектуре TWH v0.1. Вход без пароля: компания выбирается вверху. TWH не принимает и не хранит деньги: платёж здесь — цифровой двойник внешнего банковского перевода. Данные хранятся только в этом браузере. <a href="../">Генератор договора</a></p>
+  <footer class="foot">
+    <details><summary>О прототипе</summary><p>Прототип v0.4 по архитектуре TWH v0.1. Вход без пароля: компания выбирается вверху. TWH не принимает и не хранит деньги: платёж здесь — цифровой двойник внешнего банковского перевода. Данные хранятся только в этом браузере.</p></details>
+    <a href="../">Генератор договора</a>
+  </footer>
 </main>
 
-<dialog id="dlg"><div class="dh"><b id="dlgTitle"></b><span class="sp"></span><button id="dlgDocx" class="primary">Скачать DOCX</button><button id="dlgClose">Закрыть</button></div><div class="doc" id="dlgBody"></div></dialog>
+<dialog id="dlg"><div class="dh"><b id="dlgTitle"></b><span class="sp"></span><button id="dlgDocx" class="sm primary">Скачать DOCX</button><button id="dlgClose" class="sm">Закрыть</button></div><div class="doc" id="dlgBody"></div></dialog>
 <div id="toast"></div>
 
 <script>
@@ -243,23 +265,92 @@
 
   const nowIso = () => new Date().toISOString();
   const load = () => { try { const r = localStorage.getItem(KEY); return r ? JSON.parse(r) : null; } catch(e){ return null; } };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ W, acting, tab, basket })); } catch(e){} };
+  // Вместе с рабочим пространством сохраняются черновики форм и шаг каждой формы,
+  // чтобы обновление страницы возвращало туда же.
+  const save = () => { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify({ W, acting, tab, basket, drafts, wiz })); } catch(e){} };
+  let saveT = 0;
+  const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 250); };
   const saved = load();
   let W = saved && saved.W && saved.W.v === 4 ? saved.W : MARKET.createWorkspace(SEED, nowIso());
   let acting = (saved && saved.acting) || W.companies.find(c => c.role === 'buyer').id;
   let tab = (saved && saved.tab) || 'catalog';
   let basket = (saved && saved.basket) || [];   // строки будущего RFQ
+  let drafts = (saved && saved.W && saved.W.v === 4 && saved.drafts) || {};   // введённое, но ещё не отправленное
+  let wiz = (saved && saved.W && saved.W.v === 4 && saved.wiz) || {};         // шаг каждой длинной формы
   const me = () => MARKET.company(W, acting);
   const DL = () => W.deal;
   const myRole = () => MARKET.dealRole(W, acting);
-  // Плавное появление нового содержимого, как в Team Tuner.
   const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fadeIn = el => { if (reduced || !el) return; el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade'); };
-  const shown = { view: '', turn: '', stats: '' };
+  const smoothTo = el => { if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' }); };
+  const shown = { view: '', turn: '' };
+  const finePointer = !!(window.matchMedia && matchMedia('(pointer:fine)').matches);
+  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 
-  function toast(msg, bad){ const t=$('toast'); t.textContent=msg; t.className=bad?'bad':''; t.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(()=>t.style.display='none', bad?7000:3200); }
+  function toast(msg, bad){ const t=$('toast'); t.textContent=msg; t.className=bad?'bad':''; t.style.display='none'; void t.offsetWidth; t.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(()=>t.style.display='none', bad?7000:3200); }
   function run(fn, okMsg){ try { W = fn(W); save(); render(); if (okMsg) toast(okMsg); return true; } catch(e){ if (e instanceof DEAL.DealError){ toast(e.message, true); return false; } throw e; } }
   const deal = (fn, okMsg) => run(w => MARKET.dealCmd(w, acting, fn), okMsg);
+
+  /* ---------- черновики форм ---------- */
+  // Ключ поля: id или data-атрибут. Поля сделки привязаны к компании, от имени которой вводились.
+  const draftKey = el => {
+    const d = el.dataset || {};
+    const base = el.id || (d.comp && 'comp:'+d.comp) || (d.cert && 'cert:'+d.cert) || (d.exp && 'exp:'+d.exp) || (d.pick && 'pick:'+d.pick);
+    if (!base || base === 'acting' || d.line !== undefined) return null;
+    return /^(g_|cert:|exp:)/.test(base) ? base : acting + '|' + base;
+  };
+  const formEls = () => [...document.querySelectorAll('#view input, #view select, #turn input')];
+  function restoreDrafts(){
+    for (const el of formEls()) {
+      const k = draftKey(el);
+      if (!k || !(k in drafts)) continue;
+      if (el.type === 'checkbox') el.checked = !!drafts[k]; else el.value = drafts[k];
+    }
+    if ($('r_route')) { window.__rf = { route:$('r_route').value, inc:$('r_inc').value }; updateDocs(); }
+  }
+  // Успешная отправка очищает черновик формы и её шаг; ошибка возвращает их как были.
+  function submitting(prefixes, wizKeys, fn){
+    const keepD = Object.assign({}, drafts), keepW = Object.assign({}, wiz);
+    for (const k of Object.keys(drafts)) if (prefixes.some(p => k.startsWith(p))) delete drafts[k];
+    for (const k of wizKeys) delete wiz[k];
+    const ok = fn();
+    if (!ok) { drafts = keepD; wiz = keepW; save(); }
+    return ok;
+  }
+  const mine = p => acting + '|' + p;
+
+  /* ---------- длинные формы: одна группа за раз ---------- */
+  const WHEN = { supplier: () => !!$('g_role') && $('g_role').value === 'supplier' };
+  const wizKey = name => name === 'reg' ? 'reg' : acting + '|' + name;
+  const wizSteps = root => [...root.querySelectorAll('.wstep')].filter(s => !s.dataset.when || WHEN[s.dataset.when]());
+  function applyWiz(root, dir, focus){
+    const key = wizKey(root.dataset.wiz), list = wizSteps(root);
+    const n = Math.max(0, Math.min(wiz[key] || 0, list.length - 1));
+    wiz[key] = n;
+    root.querySelectorAll('.wstep').forEach(s => { s.hidden = s !== list[n]; });
+    root.querySelector('.count').textContent = list.length > 1 ? `Шаг ${n + 1} из ${list.length}` : '';
+    const last = n === list.length - 1;
+    root.querySelector('[data-wprev]').style.visibility = n === 0 ? 'hidden' : '';
+    root.querySelector('[data-wnext]').hidden = last;
+    root.querySelectorAll('[data-wfinal]').forEach(b => { b.hidden = !last; });
+    if (dir && !reduced) { const s = list[n]; s.classList.remove('in-fwd','in-back'); void s.offsetWidth; s.classList.add(dir > 0 ? 'in-fwd' : 'in-back'); }
+    if (focus) { const f = fieldsIn(list[n])[0]; if (f) f.focus({ preventScroll: true }); }
+  }
+  function moveWiz(root, dir, focus){
+    const key = wizKey(root.dataset.wiz);
+    wiz[key] = (wiz[key] || 0) + dir;
+    applyWiz(root, dir, focus);
+    const r = root.getBoundingClientRect ? root.getBoundingClientRect() : { top: 0 };
+    if (r.top < 64) smoothTo(root);
+    saveSoon();
+  }
+  const isShown = el => { for (let n = el; n && n !== document.body; n = n.parentElement) if (n.hidden || (n.style && n.style.display === 'none')) return false; return true; };
+  const fieldsIn = s => [...s.querySelectorAll('input,select')].filter(isShown);
+  const wizard = (name, title, steps, finalBtn) => `<div class="panel wiz" data-wiz="${name}">
+      <div class="wiz-top"><h3>${title}</h3><span class="count"></span></div>
+      ${steps.map(s => `<div class="wstep"${s.id ? ` id="${s.id}"` : ''}${s.when ? ` data-when="${s.when}"` : ''}><h4>${s.title}</h4>${s.html}</div>`).join('')}
+      <div class="nav"><button data-wprev>Назад</button><span class="sp"></span><button class="primary" data-wnext>Далее</button>${finalBtn}</div></div>`;
 
   /* ---------- документы ---------- */
   let dlgDoc = null;
@@ -277,55 +368,54 @@
   $('dlgClose').onclick = () => $('dlg').close();
   $('dlgDocx').onclick = async () => {
     if (typeof JSZip === 'undefined') return toast('jszip.min.js не найден рядом с приложением', true);
+    const btn = $('dlgDocx'); if (btn.classList.contains('busy')) return;
+    btn.classList.add('busy'); btn.insertAdjacentHTML('afterbegin', '<span class="work" aria-hidden="true"><i></i><i></i><i></i><i></i></span>');
     try { await DOCX.download(dlgDoc.blocks, true, dlgDoc.filename); } catch(e){ toast('Не удалось собрать DOCX: '+e.message, true); }
+    finally { const w = btn.querySelector('.work'); if (w) w.remove(); btn.classList.remove('busy'); }
   };
   const docContract = () => openDoc('Договор '+DL().contract.number, ENGINE.buildContract(DEAL.contractFields(DL())).blocks, DL().contract.number+'.docx');
   const docSpec = id => { const sp=DL().specs.find(x=>x.id===id); openDoc('Спецификация №'+sp.number, DEAL.specBlocks(DL(),id), `${DL().contract.number}_Spec-${sp.number}.docx`); };
   const docInv = id => { const i=DL().invoices.find(x=>x.id===id); openDoc('Счёт '+i.number, DEAL.invoiceBlocks(DL(),id), i.number+'.docx'); };
   const docCmr = id => { const c=DL().cmrs.find(x=>x.id===id); openDoc(c.number, DEAL.cmrBlocks(DL(),id), c.number+'.docx'); };
 
-  /* ---------- шапка, «Ваш ход», цифры ---------- */
+  /* ---------- шапка и «Ваш ход» ---------- */
   function renderActing(){
     const opt = role => W.companies.filter(c => c.role === role).map(c => `<option value="${c.id}" ${c.id===acting?'selected':''}>${esc(c.name)}</option>`).join('');
     $('acting').innerHTML = `<optgroup label="Покупатели">${opt('buyer')}</optgroup><optgroup label="Поставщики">${opt('supplier')}</optgroup>`;
   }
-  function renderTurn(){
-    const acts = MARKET.nextActions(W, acting);
-    const c = me();
-    let html = `<h2>Ваш ход · ${esc(c ? c.name : '—')}${c ? ' · ' + esc(MARKET.ROLE_RU[c.role].toLowerCase()) : ''}</h2><div class="acts">`;
-    if (!acts.length) html += `<div class="wait">Сейчас от вас ничего не требуется. Выберите другую компанию вверху.</div>`;
-    acts.forEach((a,i) => {
-      if (a.kind==='wait') html += `<div class="wait">${esc(a.text)}</div>`;
-      else if (a.kind==='register') html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-goto="companies">Регистрация</button></div>`;
-      else if (a.kind==='goto_catalog') html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-goto="catalog">Открыть каталог</button></div>`;
-      else if (a.kind==='goto_rfq') html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-goto="rfq">Открыть</button></div>`;
-      else if (a.kind==='pay') html += `<div class="act"><span>${esc(a.text)}</span><input id="ref_${i}" placeholder="Референс SWIFT / п/п"><button class="primary" data-act="pay" data-id="${a.id}" data-i="${i}">Отметить оплату</button></div>`;
-      else if (a.kind==='ship') html += `<div class="act"><span>${esc(a.text)}</span><input id="veh_${i}" placeholder="Госномер тягача / прицепа"><button class="primary" data-act="ship" data-id="${a.id}" data-i="${i}">Выписать CMR</button></div>`;
-      else if (a.kind==='bank_sync') html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-act="bank_sync">Проверить выписку</button></div>`;
-      else if (a.kind==='bank_connect') html += `<div class="act"><span>${esc(a.text)}</span><button data-goto="payments">Подключить банк</button></div>`;
-      else html += `<div class="act"><span>${esc(a.text)}</span><button class="primary" data-act="${a.kind}" data-id="${a.id||''}">Сделать</button></div>`;
-    });
-    $('turn').innerHTML = html + '</div>';
+  function actHtml(a, i, main){
+    const t = `<p class="act-t">${esc(a.text)}</p>`, pb = main ? 'primary' : '';
+    const wrap = inner => `<div class="act${main?' main':''}">${t}<div class="act-do">${inner}</div></div>`;
+    if (a.kind==='wait') return `<p class="wait">${esc(a.text)}</p>`;
+    if (a.kind==='register') return wrap(`<button class="${pb}" data-goto="companies">Регистрация</button>`);
+    if (a.kind==='goto_catalog') return wrap(`<button class="${pb}" data-goto="catalog">Открыть каталог</button>`);
+    if (a.kind==='goto_rfq') return wrap(`<button class="${pb}" data-goto="rfq">Открыть</button>`);
+    if (a.kind==='pay') return wrap(`<input id="ref_${i}" placeholder="Референс SWIFT / п/п"><button class="${pb}" data-act="pay" data-id="${a.id}" data-i="${i}">Отметить оплату</button>`);
+    if (a.kind==='ship') return wrap(`<input id="veh_${i}" placeholder="Госномер тягача / прицепа"><button class="${pb}" data-act="ship" data-id="${a.id}" data-i="${i}">Выписать CMR</button>`);
+    if (a.kind==='bank_sync') return wrap(`<button class="${pb}" data-act="bank_sync">Проверить выписку</button>`);
+    if (a.kind==='bank_connect') return wrap(`<button data-goto="payments">Подключить банк</button>`);
+    return wrap(`<button class="${pb}" data-act="${a.kind}" data-id="${a.id||''}">Сделать</button>`);
   }
-  function renderStats(){
-    if (!DL()) {
-      const r = W.rfqs[W.rfqs.length-1];
-      $('stats').innerHTML = [['Компаний', W.companies.length], ['Поставщиков', W.companies.filter(c=>c.role==='supplier').length], ['Товаров в каталоге', W.catalog.length],
-        ['Запрос', r ? MARKET.RFQ_STATUS_RU[r.status] : 'нет'], ['Предложений', W.offers.filter(o=>o.status==='SUBMITTED').length]]
-        .map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v" style="font-size:15px">${esc(v)}</div></div>`).join('');
-      return;
-    }
-    const s = DEAL.summary(DL()), c = DL().deal.currency;
-    $('stats').innerHTML = [['Сумма договора', money(s.limit,c)], ['Законтрактовано', money(s.used,c)], ['Оплачено и сверено', money(s.paid,c)], ['Ожидает оплаты', money(s.awaiting,c)], ['На эскроу', money(s.escrow,c)]]
-      .map(([k,v])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  function renderTurn(){
+    const acts = MARKET.nextActions(W, acting).map((a, i) => ({ a, i }));
+    const c = me();
+    // Сначала то, что можно сделать; ожидания ниже. Номер i остаётся прежним: по нему ищутся поля.
+    const order = acts.filter(x => x.a.kind !== 'wait').concat(acts.filter(x => x.a.kind === 'wait'));
+    let html = `<div class="turn-head"><h2>Ваш ход</h2>${c ? `<span class="who-line">${esc(c.name)}, ${esc(MARKET.ROLE_RU[c.role].toLowerCase())}</span>` : ''}</div><div class="acts">`;
+    if (!order.length) html += `<p class="wait">Сейчас от вас ничего не требуется. Выберите другую компанию вверху.</p>`;
+    else html += actHtml(order[0].a, order[0].i, true);
+    html += '</div>';
+    if (order.length > 1) html += `<div class="more">${order.slice(1).map(x => actHtml(x.a, x.i, false)).join('')}</div>`;
+    $('turn').innerHTML = html;
   }
 
   const pill = (text, kind) => `<span class="pill ${kind||''}">${esc(text)}</span>`;
   const specPill = st => pill(DEAL.SPEC_STATUS_RU[st], st==='FULFILLED'?'good':(st==='IN_REVIEW'?'mid':'blue'));
   const payPill = st => pill(DEAL.PAYMENT_STATUS_RU[st], st==='RECONCILED'?'good':(['AWAITING_PAYMENT','PAID_UNCONFIRMED'].includes(st)?'mid':(st==='HELD_IN_ESCROW'?'blue':'')));
   const opts = (list, cur) => list.map(([v,t])=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`).join('');
-  const noDeal = () => `<div class="panel note">Сделка появится, когда покупатель примет одно из предложений поставщиков. Тогда договор, спецификация, счета и CMR соберутся из уже введённых данных.</div>`;
+  const noDeal = () => `<div class="empty">Сделка появится, когда покупатель примет предложение поставщика.</div>`;
   const compShort = id => (MARKET.COMPLIANCE.find(c=>c.id===id)||{short:id}).short;
+  const more = (summary, html) => `<details class="more-info"><summary>${summary}</summary>${html}</details>`;
 
   /* ---------- каталог ---------- */
   function vCatalog(){
@@ -336,29 +426,36 @@
     const blocks = sups.map(s => {
       const prods = W.catalog.filter(p => p.supplier_id === s.id);
       if (!prods.length) return '';
-      const cards = prods.map(p => {
+      const rows = prods.map(p => {
         const inBasket = basket.some(l => l.from_product === p.id);
-        return `<div class="card ${inBasket?'sel':''}"><div class="note">${esc(p.sku)} · ТН ВЭД ${esc(p.hs)}</div><h4>${esc(p.name)}</h4>
-          <div class="note">${esc(p.description)}</div>
-          <div class="price">${money(p.price, p.currency)} / ${esc(p.unit)}</div>
-          <div class="note">Мин. партия ${num(p.moq)} ${esc(p.unit)} · срок годности ${p.shelf_life_months||'—'} мес. · ${esc(p.standard)}</div>
-          ${canBuild ? (inBasket ? `<button data-unbasket="${p.id}">Убрать из запроса</button>` : `<button class="primary" data-basket="${p.id}">+ В запрос</button>`) : ''}</div>`;
+        return `<div class="prod ${inBasket?'sel':''}"><div class="prod-main">
+            <div class="meta"><span class="mono">${esc(p.sku)}</span><span>ТН ВЭД ${esc(p.hs)}</span></div>
+            <h4>${esc(p.name)}</h4><div class="note">${esc(p.description)}</div>
+            <div class="note">Мин. партия ${num(p.moq)} ${esc(p.unit)}, срок годности ${p.shelf_life_months||'—'} мес., ${esc(p.standard)}</div></div>
+          <div class="prod-side"><div class="price">${money(p.price, p.currency)} / ${esc(p.unit)}</div>
+          ${canBuild ? (inBasket ? `<button class="sm" data-unbasket="${p.id}">Убрать из запроса</button>` : `<button class="sm primary" data-basket="${p.id}">+ В запрос</button>`) : ''}</div></div>`;
       }).join('');
-      return `<div class="sup-head"><h4>${esc(s.name)}${s.id===acting?' (вы)':''}</h4><span class="note">${esc(s.city||s.country)} · обычно отгружает за ${s.lead_time_days} дн. · ${s.certs.map(compShort).join(', ')||'сертификаты не указаны'}</span></div><div class="cards">${cards}</div>`;
+      return `<div class="sup"><div class="sup-head"><h4>${esc(s.name)}${s.id===acting?' (вы)':''}</h4>
+        <div class="note">${esc(s.city||s.country)}, обычно отгружает за ${s.lead_time_days} дн.</div>
+        <div class="note">${s.certs.map(compShort).join(', ')||'сертификаты не указаны'}</div></div>${rows}</div>`;
     }).join('');
     let form = '';
     if (canBuild) form = rfqForm();
-    else if (isBuyer && openRfq) form = `<div class="panel note">Запрос уже создан. Подбор и предложения — на вкладке «Запросы и подбор».</div>`;
+    else if (isBuyer && openRfq) form = `<div class="panel note">Запрос уже создан. Подбор и предложения на вкладке «Запросы и подбор».</div>`;
     let supForm = '';
-    if (c && c.role === 'supplier') supForm = `<div class="panel"><h3>Опубликовать товар</h3><div class="row">
-      <label>Наименование<input id="p_name" placeholder="Печенье овсяное"></label><label>ТН ВЭД<input id="p_hs" value="1905.31"></label>
-      <label>Цена, USD<input id="p_price" type="number" step="0.01" value="1.75"></label><label>Ед.<input id="p_unit" value="кг"></label>
-      <label>Мин. партия<input id="p_moq" type="number" value="1000"></label><label>Срок годности, мес.<input id="p_shelf" type="number" value="6"></label>
-      <button id="p_add">Опубликовать</button></div></div>`;
+    if (c && c.role === 'supplier') supForm = wizard('prod', 'Опубликовать товар', [
+      { title:'Что за товар', html:`<div class="row"><label>Наименование<input id="p_name" placeholder="Печенье овсяное"></label><label>ТН ВЭД<input id="p_hs" value="1905.31"></label></div>` },
+      { title:'Цена и партия', html:`<div class="row"><label>Цена, USD<input id="p_price" type="number" step="0.01" value="1.75"></label><label>Ед.<input id="p_unit" value="кг"></label></div>
+        <div class="row"><label>Мин. партия<input id="p_moq" type="number" value="1000"></label><label>Срок годности, мес.<input id="p_shelf" type="number" value="6"></label></div>` }
+    ], `<button class="primary" id="p_add" data-wfinal>Опубликовать</button>`);
     return `<div class="panel"><h3>Каталог поставщиков</h3>
-      <p class="note">${canBuild ? 'Добавьте нужные товары в запрос. Система подберёт и других поставщиков с такими же товарами и сравнит их.' : 'Товары всех зарегистрированных поставщиков.'}</p>${blocks}</div>${form}${supForm}`;
+      <p class="note">${canBuild ? 'Добавьте товары в запрос. Система подберёт и сравнит других поставщиков с такими же товарами.' : 'Товары всех зарегистрированных поставщиков.'}</p>${blocks}</div>${form}${supForm}`;
   }
 
+  function updateDocs(){
+    const el = $('r_docs'); if (!el || !window.__rf) return;
+    el.innerHTML = '<b>Documents</b> (по правилам маршрута): ' + esc(MARKET.defaultDocuments(window.__rf.route, window.__rf.inc).join('; '));
+  }
   function rfqForm(){
     const st = window.__rf || { route:'UZ', inc:'DAP' };
     const docs = MARKET.defaultDocuments(st.route, st.inc);
@@ -369,22 +466,19 @@
       <td style="width:120px"><input type="number" step="0.01" data-line="${i}" data-f="target_price" value="${l.target_price||''}" placeholder="—"></td>
       <td><input data-line="${i}" data-f="specification" value="${esc(l.specification||'')}" placeholder="напр. влажность ≤ 4,5%"></td>
       <td style="width:40px"><button class="link" data-rmline="${i}">×</button></td></tr>`).join('');
-    return `<div class="panel"><h3>Новый запрос предложения (RFQ)</h3>
-      ${basket.length ? `<table class="t"><tr><th>Product</th><th>Quantity, кг</th><th>Целевая цена</th><th>Specification</th><th></th></tr>${rows}</table>` : '<p class="note">Пока пусто. Добавьте товары из каталога выше или позицию по коду ТН ВЭД.</p>'}
-      <div class="row" style="margin-top:8px"><label>Позиция по коду ТН ВЭД<select id="r_hs">${opts(hsList.map(h=>[h.code, h.code+' — '+h.ru]), '')}</select></label><button id="r_addhs">+ Позиция</button></div>
-      <div class="row" style="margin-top:10px">
-        <label>Destination (страна)<select id="r_route">${opts(Object.entries(RULES.routes).map(([k,r])=>[k,r.name_ru]), st.route)}</select></label>
-        <label>Место поставки<input id="r_place" value="г. Ташкент, ул. Амира Темура 15, склад Покупателя"></label>
-        <label>Incoterm<select id="r_inc">${opts(Object.keys(RULES.incoterms).filter(k=>RULES.incoterms[k].road_ok).map(k=>[k,k]), st.inc)}</select></label>
-      </div><div class="row">
-        <label>Currency<select id="r_cur">${opts([['USD','USD'],['EUR','EUR'],['KZT','KZT'],['RUB','RUB']],'USD')}</select></label>
-        <label>Payment Terms<select id="r_pay">${opts(RULES.payment_presets.map(p=>[p.id,p.label]),'30_70')}</select></label>
-        <label>Delivery Terms: поставка до<input id="r_del" type="date" value="${plusDays(30)}"></label>
-        <label>Offer Deadline<input id="r_dead" type="date" value="${plusDays(3)}"></label>
-      </div>
-      <div style="margin-top:8px"><b style="font-size:13px">Compliance Attributes</b><div class="checks">${MARKET.COMPLIANCE.map(c=>`<label><input type="checkbox" data-comp="${c.id}" ${['eaeu_decl','shelf_75'].includes(c.id)?'checked':''}>${esc(c.ru)}</label>`).join('')}</div></div>
-      <div class="note" id="r_docs"><b>Documents</b> (по правилам маршрута): ${esc(docs.join('; '))}</div>
-      <p><button class="primary" id="r_create">Подобрать поставщиков</button></p></div>`;
+    return wizard('rfq', 'Новый запрос предложения (RFQ)', [
+      { title:'Позиции', html:`${basket.length ? `<table class="t items"><tr><th>Product</th><th>Quantity, кг</th><th>Целевая цена</th><th>Specification</th><th></th></tr>${rows}</table>` : '<p class="note">Пока пусто. Добавьте товары из каталога выше или позицию по коду ТН ВЭД.</p>'}
+        <div class="row" style="margin-top:12px"><label>Позиция по коду ТН ВЭД<select id="r_hs">${opts(hsList.map(h=>[h.code, h.code+' — '+h.ru]), '')}</select></label><button id="r_addhs">+ Позиция</button></div>` },
+      { title:'Куда и когда', html:`<div class="row"><label>Destination (страна)<select id="r_route">${opts(Object.entries(RULES.routes).map(([k,r])=>[k,r.name_ru]), st.route)}</select></label>
+          <label>Incoterm<select id="r_inc">${opts(Object.keys(RULES.incoterms).filter(k=>RULES.incoterms[k].road_ok).map(k=>[k,k]), st.inc)}</select></label></div>
+        <div class="row"><label>Место поставки<input id="r_place" value="г. Ташкент, ул. Амира Темура 15, склад Покупателя"></label></div>
+        <div class="row"><label>Delivery Terms: поставка до<input id="r_del" type="date" value="${plusDays(30)}"></label></div>` },
+      { title:'Деньги и сроки', html:`<div class="row"><label>Currency<select id="r_cur">${opts([['USD','USD'],['EUR','EUR'],['KZT','KZT'],['RUB','RUB']],'USD')}</select></label>
+          <label>Payment Terms<select id="r_pay">${opts(RULES.payment_presets.map(p=>[p.id,p.label]),'30_70')}</select></label></div>
+        <div class="row"><label>Offer Deadline<input id="r_dead" type="date" value="${plusDays(3)}"></label></div>` },
+      { title:'Compliance Attributes', html:`<div class="checks">${MARKET.COMPLIANCE.map(c=>`<label><input type="checkbox" data-comp="${c.id}" ${['eaeu_decl','shelf_75'].includes(c.id)?'checked':''}>${esc(c.ru)}</label>`).join('')}</div>
+        <div class="note" id="r_docs"><b>Documents</b> (по правилам маршрута): ${esc(docs.join('; '))}</div>` }
+    ], `<button class="primary" id="r_create" data-wfinal>Подобрать поставщиков</button>`);
   }
 
   /* ---------- запросы, подбор, предложения ---------- */
@@ -399,102 +493,110 @@
   const fieldsTable = r => `<table class="t">${rfqFields(r).map(([k,v])=>`<tr><td style="width:230px" class="note">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
   const scoreBar = s => `<span class="bar"><i style="width:${s}%"></i></span><b>${s}</b>/100`;
   const factorList = m => `<ul class="factors">${m.factors.map(f=>`<li>${esc(f.label)}: ${f.points}/${f.max} — ${esc(f.note)}</li>`).join('')}</ul>`;
+  const rcpPill = st => pill(MARKET.RECIPIENT_STATUS_RU[st], st==='OFFERED'?'good':(st==='SENT'?'mid':''));
+  const offPill = st => pill(MARKET.OFFER_STATUS_RU[st], st==='ACCEPTED'?'good':(st==='SUBMITTED'?'mid':''));
 
   function vRfq(){
-    const c = me(); if (!c) return `<div class="panel note">Выберите компанию вверху.</div>`;
+    const c = me(); if (!c) return `<div class="empty">Выберите компанию вверху.</div>`;
     if (c.role === 'buyer') return vRfqBuyer(c);
     return vRfqSupplier(c);
   }
   function vRfqBuyer(c){
-    const mine = W.rfqs.filter(r => r.buyer_id === c.id);
-    if (!mine.length) return `<div class="panel note">Запросов пока нет. Добавьте товары в запрос на вкладке «Каталог».</div>`;
-    return mine.slice().reverse().map(r => {
+    const mine_ = W.rfqs.filter(r => r.buyer_id === c.id);
+    if (!mine_.length) return `<div class="empty">Запросов пока нет. Добавьте товары в запрос на вкладке «Каталог».</div>`;
+    return mine_.slice().reverse().map(r => {
       let body = '';
       if (r.status === 'DRAFT') {
         const defaults = r.matches.filter(m=>m.complete).slice(0,3).map(m=>m.supplier_id);
-        body = `<h3 style="margin-top:14px">Подбор поставщиков</h3><p class="note">Оценка из шести критериев: ассортимент, документы, срок, цена, минимальная партия, опыт по направлению. Отметьте, кому отправить запрос.</p>
-          <table class="t"><tr><th></th><th>Поставщик</th><th>Оценка</th><th>Почему</th></tr>${r.matches.map(m=>{ const s=MARKET.company(W,m.supplier_id);
+        body = `<h3 style="margin-top:20px">Подбор поставщиков</h3><p class="note">Отметьте, кому отправить запрос.</p>
+          ${more('Как считается оценка', '<p>Шесть критериев: ассортимент, документы, срок, цена, минимальная партия, опыт по направлению.</p>')}
+          <table class="t"><tr><th></th><th>Поставщик</th><th>Оценка</th><th></th></tr>${r.matches.map(m=>{ const s=MARKET.company(W,m.supplier_id);
             return `<tr><td><input type="checkbox" data-pick="${m.supplier_id}" ${defaults.includes(m.supplier_id)?'checked':''} ${m.complete?'':'disabled'}></td>
-              <td><b>${esc(s.name)}</b><div class="note">${esc(s.city||s.country)}${m.complete?'':' · есть не все позиции'}</div></td><td style="white-space:nowrap">${scoreBar(m.score)}</td><td>${factorList(m)}</td></tr>`; }).join('')}</table>
-          <p><button class="primary" data-send="${r.id}">Отправить запрос выбранным</button> <button data-close="${r.id}">Закрыть запрос</button></p>`;
+              <td><b>${esc(s.name)}</b><div class="note">${esc(s.city||s.country)}</div>${m.complete?'':'<div class="note">есть не все позиции</div>'}</td><td style="white-space:nowrap">${scoreBar(m.score)}</td>
+              <td><details><summary>почему</summary>${factorList(m)}</details></td></tr>`; }).join('')}</table>
+          <div class="nav"><button class="primary" data-send="${r.id}">Отправить запрос выбранным</button><span class="sp"></span><button data-close="${r.id}">Закрыть запрос</button></div>`;
       } else {
-        const rec = r.recipients.map(x => `${esc(MARKET.company(W,x.supplier_id).name)}: ${pill(MARKET.RECIPIENT_STATUS_RU[x.status], x.status==='OFFERED'?'good':(x.status==='SENT'?'mid':''))}${x.decline_reason?' <span class="note">('+esc(x.decline_reason)+')</span>':''}`).join(' &nbsp; ');
+        const rec = r.recipients.map(x => `<div>${esc(MARKET.company(W,x.supplier_id).name)}: ${rcpPill(x.status)}${x.decline_reason?' <span class="note">('+esc(x.decline_reason)+')</span>':''}</div>`).join('');
         const cmp = MARKET.compareOffers(W, r.id);
-        body = `<p class="note" style="margin-top:10px">Отправлено: ${rec}</p>` + (cmp.length ? `<h3 style="margin-top:14px">Сравнение предложений</h3>
+        body = `<div class="note" style="margin-top:14px">Отправлено:</div>${rec}` + (cmp.length ? `<h3 style="margin-top:20px">Сравнение предложений</h3>
           <table class="t"><tr><th>Поставщик</th><th>Сумма</th><th>Отгрузка</th><th>Оценка подбора</th><th>Действует до</th><th></th></tr>${cmp.map(x=>{ const o=x.offer;
-            return `<tr><td><b>${esc(x.supplier.name)}</b><div class="note">${esc(o.ref)} · ${pill(MARKET.OFFER_STATUS_RU[o.status], o.status==='ACCEPTED'?'good':(o.status==='SUBMITTED'?'mid':''))}</div>
+            return `<tr><td><b>${esc(x.supplier.name)}</b><div class="note">${esc(o.ref)} ${offPill(o.status)}</div>
               <div class="note">${r.lines.map((l,k)=>{ const p=W.catalog.find(z=>z.id===o.product_ids[k]); return `${esc(p.name)}: ${money(o.prices[k], r.currency)}`; }).join('; ')}</div></td>
-              <td>${x.cheapest?'<span class="best">':''}${money(o.total, r.currency)}${x.cheapest?' · лучшая</span>':`<div class="note">+${money(x.over_best, r.currency)} к лучшей</div>`}</td>
-              <td>${x.fastest?'<span class="best">':''}${o.lead_time_days} дн.${x.fastest?' · быстрее всех</span>':''}<div class="note">${o.meets_delivery?'успевает к сроку':'позже запрошенного срока'}</div></td>
+              <td style="white-space:nowrap">${money(o.total, r.currency)}${x.cheapest?`<div>${pill('лучшая','good')}</div>`:`<div class="note">+${money(x.over_best, r.currency)} к лучшей</div>`}</td>
+              <td>${o.lead_time_days} дн.${x.fastest?` ${pill('быстрее всех','good')}`:''}<div class="note">${o.meets_delivery?'успевает к сроку':'позже запрошенного срока'}</div></td>
               <td style="white-space:nowrap">${scoreBar(x.score)}</td><td>${esc(o.valid_until)}</td>
-              <td>${o.status==='SUBMITTED'?`<button class="primary" data-accept="${o.id}">Принять</button> <button data-reject="${o.id}">Отклонить</button>`:''}</td></tr>`; }).join('')}</table>`
-          : '<p class="note">Предложений пока нет.</p>') + (r.status==='SENT'?`<p><button data-close="${r.id}">Закрыть запрос</button></p>`:'');
+              <td style="white-space:nowrap">${o.status==='SUBMITTED'?`<button class="sm primary" data-accept="${o.id}">Принять</button> <button class="sm" data-reject="${o.id}">Отклонить</button>`:''}</td></tr>`; }).join('')}</table>`
+          : '<p class="note">Предложений пока нет.</p>') + (r.status==='SENT'?`<div class="nav"><span class="sp"></span><button data-close="${r.id}">Закрыть запрос</button></div>`:'');
       }
-      return `<div class="panel"><h3>${esc(r.ref)} ${pill(MARKET.RFQ_STATUS_RU[r.status], r.status==='ACCEPTED'?'good':(['DRAFT','SENT'].includes(r.status)?'mid':''))}</h3>${fieldsTable(r)}${body}</div>`;
+      return `<div class="panel"><h3>${esc(r.ref)} ${pill(MARKET.RFQ_STATUS_RU[r.status], r.status==='ACCEPTED'?'good':(['DRAFT','SENT'].includes(r.status)?'mid':''))}</h3>
+        ${more('Условия запроса', fieldsTable(r))}${body}</div>`;
     }).join('');
   }
   function vRfqSupplier(c){
     const inbox = W.rfqs.filter(r => r.recipients.some(x => x.supplier_id === c.id));
-    if (!inbox.length) return `<div class="panel note">Вам пока не отправляли запросов. Когда покупатель выберет вас в подборе, запрос появится здесь.</div>`;
+    if (!inbox.length) return `<div class="empty">Вам пока не отправляли запросов. Запрос появится здесь, когда покупатель выберет вас в подборе.</div>`;
     return inbox.slice().reverse().map(r => {
       const rec = r.recipients.find(x => x.supplier_id === c.id);
       const m = r.matches.find(x => x.supplier_id === c.id);
-      const mine = W.offers.filter(o => o.rfq_id === r.id && o.supplier_id === c.id).slice().reverse();
+      const mineOffers = W.offers.filter(o => o.rfq_id === r.id && o.supplier_id === c.id).slice().reverse();
       const myProds = W.catalog.filter(p => p.supplier_id === c.id);
       let form = '';
       if (r.status === 'SENT' && rec.status === 'SENT') {
-        form = `<div class="offer"><b>Ваше предложение</b><table class="t"><tr><th>Позиция запроса</th><th>Кол-во</th><th>Ваш товар</th><th>Цена</th></tr>${r.lines.map((l,k)=>{
+        form = wizard('offer:'+r.id, 'Ваше предложение', [
+          { title:'Товары и цены', html:`<table class="t items"><tr><th>Позиция запроса</th><th>Кол-во</th><th>Ваш товар</th><th>Цена</th></tr>${r.lines.map((l,k)=>{
             const cands = myProds.filter(p => String(p.hs).startsWith(l.hs) || l.hs.startsWith(p.hs)); const def = W.catalog.find(p=>p.id===m.product_ids[k]);
-            return `<tr><td>${esc(l.name)}<div class="note">ТН ВЭД ${esc(l.hs)}${l.target_price?' · цель покупателя '+money(l.target_price, r.currency):''}</div></td><td>${num(l.qty)} ${esc(l.unit)}</td>
+            return `<tr><td>${esc(l.name)}<div class="note">ТН ВЭД ${esc(l.hs)}</div>${l.target_price?'<div class="note">цель покупателя '+money(l.target_price, r.currency)+'</div>':''}</td><td>${num(l.qty)} ${esc(l.unit)}</td>
               <td><select id="o_prod${k}">${opts(cands.map(p=>[p.id, p.name+' ('+money(p.price,p.currency)+')']), def&&def.id)}</select></td>
-              <td style="width:130px"><input type="number" step="0.01" id="o_p${k}" value="${def?def.price:''}"></td></tr>`; }).join('')}</table>
-          <div class="row" style="margin-top:8px"><label>Срок отгрузки, дней<input id="o_lead" type="number" value="${c.lead_time_days}"></label><label>Предложение действует до<input id="o_valid" type="date" value="${plusDays(7)}"></label>
-            <label>Комментарий<input id="o_note" placeholder="напр. цена с учётом паллетирования"></label><button class="primary" data-offer="${r.id}">Отправить предложение</button></div>
-          <div class="row" style="margin-top:8px"><label>Причина отказа<input id="o_reason" placeholder="напр. нет мощностей в ноябре"></label><button data-decline="${r.id}">Отказаться</button></div></div>`;
+              <td style="width:130px"><input type="number" step="0.01" id="o_p${k}" value="${def?def.price:''}"></td></tr>`; }).join('')}</table>` },
+          { title:'Сроки', html:`<div class="row"><label>Срок отгрузки, дней<input id="o_lead" type="number" value="${c.lead_time_days}"></label><label>Предложение действует до<input id="o_valid" type="date" value="${plusDays(7)}"></label></div>
+            <div class="row"><label>Комментарий<input id="o_note" placeholder="напр. цена с учётом паллетирования"></label></div>` }
+        ], `<button class="primary" data-offer="${r.id}" data-wfinal>Отправить предложение</button>`) +
+        more('Отказаться от запроса', `<div class="row" style="margin-top:10px"><label>Причина отказа<input id="o_reason" placeholder="напр. нет мощностей в ноябре"></label><button data-decline="${r.id}">Отказаться</button></div>`);
       }
-      const sent = mine.map(o => `<div class="offer"><b>${esc(o.ref)}</b> ${pill(MARKET.OFFER_STATUS_RU[o.status], o.status==='ACCEPTED'?'good':(o.status==='SUBMITTED'?'mid':''))} · ${money(o.total, r.currency)} · отгрузка за ${o.lead_time_days} дн.</div>`).join('');
-      return `<div class="panel"><h3>${esc(r.ref)} ${pill(MARKET.RECIPIENT_STATUS_RU[rec.status], rec.status==='OFFERED'?'good':(rec.status==='SENT'?'mid':''))}</h3>${fieldsTable(r)}
-        ${m?`<p class="note" style="margin-top:8px">Ваша оценка в подборе: ${m.score}/100</p>${factorList(m)}`:''}${form}${sent}</div>`;
+      const sent = mineOffers.map(o => `<div class="offer"><b>${esc(o.ref)}</b> ${offPill(o.status)}<div class="note">${money(o.total, r.currency)}, отгрузка за ${o.lead_time_days} дн.</div></div>`).join('');
+      return `<div class="panel"><h3>${esc(r.ref)} ${rcpPill(rec.status)}</h3>${more('Условия запроса', fieldsTable(r))}
+        ${m?`<p class="note" style="margin-top:12px">Ваша оценка в подборе: ${m.score}/100</p>${more('Из чего она сложилась', factorList(m))}`:''}${sent}</div>${form}`;
     }).join('');
   }
 
   /* ---------- сделка ---------- */
   function specsTable(){
     const d = DL();
-    if (!d.specs.length) return `<p class="note">Спецификация №1 появится автоматически из принятого предложения, как только обе стороны согласуют договор.</p>`;
+    if (!d.specs.length) return `<p class="note">Спецификация №1 появится из принятого предложения, когда обе стороны согласуют договор.</p>`;
     return `<table class="t"><tr><th>№</th><th>Дата</th><th>Позиций</th><th>Сумма</th><th>Поставка до</th><th>Статус</th><th></th></tr>` +
       d.specs.map(sp => `<tr><td>${sp.number}</td><td>${esc(sp.date)}</td><td>${sp.items.length}</td><td>${money(DEAL.specTotal(sp), d.deal.currency)}</td><td>${esc(sp.delivery_date)}</td><td>${specPill(sp.status)}</td><td><button class="link" data-doc="spec" data-id="${sp.id}">документ</button></td></tr>`).join('') + '</table>';
   }
-  const approvalsTxt = obj => ['supplier','buyer'].map(r => `${esc(MARKET.actorName(W, r))}: ${obj.approvals[r]===obj.version?'✓ согласовал':'— ждём'}`).join(' · ');
+  const approvalsTxt = obj => ['supplier','buyer'].map(r => `<div>${esc(MARKET.actorName(W, r))}: ${obj.approvals[r]===obj.version?'✓ согласовал':'ждём'}</div>`).join('');
   function vContract(){
     if (!DL()) return noDeal();
     const d = DL(), src = MARKET.contractSources(W);
     return `<div class="panel"><h3>Договор ${esc(d.contract.number)}, версия ${d.contract.version}</h3>
-      <p>${pill(DEAL.CONTRACT_STATUS_RU[d.contract.status], d.contract.status==='AGREED'?'good':'mid')} <span class="note">${approvalsTxt(d.contract)}</span></p>
-      <p><button class="primary" data-doc="contract">Открыть договор</button></p></div>
-      ${src.length?`<div class="panel"><h3>Откуда взялись данные договора</h3><p class="note">Ничего не вводилось заново: всё пришло из регистрации компаний, каталога, подбора, RFQ и предложения.</p>
+      <p>${pill(DEAL.CONTRACT_STATUS_RU[d.contract.status], d.contract.status==='AGREED'?'good':'mid')}</p><div class="note">${approvalsTxt(d.contract)}</div>
+      <p style="margin-top:16px"><button class="primary" data-doc="contract">Открыть договор</button></p></div>
+      ${src.length?`<div class="panel"><h3>Откуда взялись данные договора</h3><p class="note">Ничего не вводилось заново.</p>
       <table class="t"><tr><th>Поле</th><th>Значение</th><th>Источник</th></tr>${src.map(([k,v,s])=>`<tr><td class="note">${esc(k)}</td><td>${esc(v)}</td><td><span class="src">${esc(s)}</span></td></tr>`).join('')}</table></div>`:''}`;
   }
   function vSpecs(){ return DL() ? `<div class="panel"><h3>Спецификации к договору</h3>${specsTable()}</div>` : noDeal(); }
-  const checksHtml = cs => `<ul class="checks-list">${cs.map(c=>`<li class="${c.ok?'bank-ok':(c.required?'bank-no':'')}">${c.ok?'✓':(c.required?'✗':'·')} ${esc(c.label)}: ${esc(c.note)}</li>`).join('')}</ul>`;
+  const checksHtml = cs => `<ul class="checks-list">${cs.map(c=>`<li class="${c.ok?'bank-ok':(c.required?'bank-no':'')}">${c.ok?'✓':(c.required?'✗':'–')} ${esc(c.label)}: ${esc(c.note)}</li>`).join('')}</ul>`;
   function bankPanel(){
     const d = DL(), myLink = (W.bank_links||{})[acting], role = myRole();
     const supId = d.parties.supplier_id, supLink = (W.bank_links||{})[supId];
     const B = BANK.BANKS.alatau;
     if (role !== 'supplier') {
       return `<div class="panel"><h3>Подтверждение оплаты банком</h3><p class="note">${supLink
-        ? `Поставщик подключил выписку ${esc(BANK.BANKS[supLink.bank].short)}. Ваш перевод будет засчитан автоматически, когда поступит на его счёт ${esc(supLink.iban)}. Отмечать оплату нужно только, чтобы указать референс.`
-        : 'Поставщик пока подтверждает поступления вручную. Когда он подключит выписку своего банка, оплата будет засчитываться автоматически.'}</p></div>`;
+        ? `Ваш перевод засчитается сам, когда поступит на счёт поставщика ${esc(supLink.iban)} (${esc(BANK.BANKS[supLink.bank].short)}). Отметка оплаты нужна только для референса.`
+        : 'Поставщик пока подтверждает поступления вручную.'}</p></div>`;
     }
     if (!myLink) {
       const me_ = me();
-      return `<div class="panel"><h3>Банк поставщика: подтверждение оплаты по выписке</h3>
-        <p>Подключите выписку счёта, на который приходят оплаты. TWH будет сам находить поступление и сверять его со счётом: сумма, валюта, плательщик, дата, счёт из договора.</p>
-        <p class="note">В реальности: интернет-банкинг ${esc(B.short)} → раздел Business API → «Подключить» → право «Выписки» → передать client_id и client_secret в TWH. Ключи передаются под ответственность клиента: банк это разрешает, отдельно оформлять ничего не нужно. Договор банка с TWH и Система Открытого банкинга НПК для этого не нужны. Только чтение: платить TWH не может.</p>
-        <div class="row"><label>Банк<select id="bk_bank"><option value="alatau">${esc(B.short)} · ${esc(B.api)}</option></select></label>
+      return `<div class="panel"><h3>Подтверждение оплаты по выписке</h3>
+        <p class="note">TWH сам найдёт поступление и сверит его со счётом.</p>
+        ${more('Подробнее', `<p>Сверяются сумма, валюта, плательщик, дата и счёт из договора. Только чтение: платить TWH не может.</p>
+          <p>В реальности: интернет-банкинг ${esc(B.short)} → раздел Business API → «Подключить» → право «Выписки» → передать client_id и client_secret в TWH. Ключи передаются под ответственность клиента: банк это разрешает, отдельно оформлять ничего не нужно. Договор банка с TWH и Система Открытого банкинга НПК для этого не нужны.</p>`)}
+        <div class="row" style="margin-top:12px"><label>Банк<select id="bk_bank"><option value="alatau">${esc(B.short)}, ${esc(B.api)}</option></select></label>
           <label>Счёт для поступлений<input id="bk_iban" value="${esc(me_.iban||'')}"></label>
-          <label>Режим<select id="bk_mode"><option value="sandbox">Песочница (тестовые данные)</option></select></label>
-          <button class="primary" id="bk_connect">Подключить</button></div></div>`;
+          <label>Режим<select id="bk_mode"><option value="sandbox">Песочница (тестовые данные)</option></select></label></div>
+        <button class="primary" id="bk_connect">Подключить</button></div>`;
     }
     const st = (W.bank_statements||{})[acting];
     const payByRef = {}; d.payments.forEach(p => { if (p.bank_match) payByRef[p.bank_match.reference] = p; });
@@ -504,30 +606,32 @@
         const res = t.direction==='DEBIT' ? '<span class="note">списание, не учитывается</span>'
           : (p ? `<span class="bank-ok">✓ засчитано в ${esc(p.ref)}</span>` : '<span class="note">не относится к сделке</span>');
         return `<tr><td>${esc(t.date)}</td><td>${t.direction==='CREDIT'?'приход':'расход'}</td><td>${money(t.amount,t.currency)}${t.amount_kzt?`<div class="note">${money(t.amount_kzt,'KZT')} по курсу песочницы</div>`:''}</td>
-          <td>${esc(t.counterparty.name)}<div class="note">${esc(t.counterparty.bin?('БИН '+t.counterparty.bin):(t.counterparty.account||''))}${t.counterparty.bank_bic?' · '+esc(t.counterparty.bank_bic):''}</div></td>
+          <td>${esc(t.counterparty.name)}<div class="note">${esc(t.counterparty.bin?('БИН '+t.counterparty.bin):(t.counterparty.account||''))}${t.counterparty.bank_bic?', '+esc(t.counterparty.bank_bic):''}</div></td>
           <td>${esc(t.description)}<div class="note">реф. ${esc(t.reference)}</div></td><td>${res}</td></tr>`; }).join('');
       const open = st.results.filter(r => r.status !== 'matched' && d.payments.find(p=>p.id===r.payment_id && p.status!=='RECONCILED'));
-      const why = open.map(r => `<details class="ev"><summary>${esc(r.ref)}: ${r.status==='partial'?'пришло меньше суммы счёта':(r.status==='ambiguous'?'несколько подходящих операций, нужно выбрать вручную':'поступления пока нет')}</summary>${r.checks.length?'<div class="note">Ближайшая операция в выписке:</div>'+checksHtml(r.checks):''}</details>`).join('');
-      stHtml = `<p class="note">Последний запрос: ${esc(new Date(st.fetched_at).toLocaleString('ru-RU'))}, операций: ${st.txns.length}. ${esc(BANK.BANKS[myLink.bank].weekend_note)}</p>${why}
+      const why = open.map(r => `<details class="more-info"><summary>${esc(r.ref)}: ${r.status==='partial'?'пришло меньше суммы счёта':(r.status==='ambiguous'?'несколько подходящих операций, нужно выбрать вручную':'поступления пока нет')}</summary>${r.checks.length?'<div class="note">Ближайшая операция в выписке:</div>'+checksHtml(r.checks):''}</details>`).join('');
+      stHtml = `<p class="note">Последний запрос: ${esc(new Date(st.fetched_at).toLocaleString('ru-RU'))}, операций: ${st.txns.length}.<br>${esc(BANK.BANKS[myLink.bank].weekend_note)}</p>${why}
         <table class="t"><tr><th>Дата</th><th></th><th>Сумма</th><th>Контрагент</th><th>Назначение</th><th>Результат</th></tr>${rows}</table>`;
     }
-    return `<div class="panel"><h3>Выписка ${esc(BANK.BANKS[myLink.bank].short)} · ${esc(myLink.iban)}</h3>
-      <p class="note">${esc(BANK.BANKS[myLink.bank].api)} · режим: ${myLink.mode==='sandbox'?'песочница, данные тестовые':'рабочий'} · подключено ${esc(new Date(myLink.connected_at).toLocaleDateString('ru-RU'))}</p>
+    return `<div class="panel"><h3>Выписка ${esc(BANK.BANKS[myLink.bank].short)}</h3>
+      <p class="note">${esc(myLink.iban)}<br>${esc(BANK.BANKS[myLink.bank].api)}, режим: ${myLink.mode==='sandbox'?'песочница, данные тестовые':'рабочий'}, подключено ${esc(new Date(myLink.connected_at).toLocaleDateString('ru-RU'))}</p>
       <p><button class="primary" data-act="bank_sync">Проверить выписку</button> <button id="bk_disconnect">Отключить</button></p>${stHtml}</div>`;
   }
   function vPayments(){
     if (!DL()) return noDeal();
     const d = DL();
-    if (!d.payments.length) return '<div class="panel note">Платежи появятся после согласования договора: график строится из условий оплаты RFQ.</div>';
-    const c = d.deal.currency;
+    if (!d.payments.length) return '<div class="empty">Платежи появятся после согласования договора.</div>';
+    const c = d.deal.currency, s = DEAL.summary(d);
     const rows = d.payments.map(p => { const sp = d.specs.find(x=>x.id===p.spec_id), inv = d.invoices.find(x=>x.id===p.invoice_id);
-      const ev = p.bank_match ? `<div class="note bank-ok">✓ подтверждено выпиской ${esc(p.bank_match.bank)}, реф. ${esc(p.bank_match.reference)}</div><details class="ev"><summary>проверки</summary>${checksHtml(p.bank_match.checks)}</details>`
+      const ev = p.bank_match ? `<div class="note bank-ok">✓ подтверждено выпиской ${esc(p.bank_match.bank)}, реф. ${esc(p.bank_match.reference)}</div><details class="more-info"><summary>проверки</summary>${checksHtml(p.bank_match.checks)}</details>`
         : (p.bank_reference?`<div class="note">реф. покупателя: ${esc(p.bank_reference)}</div>`:'');
       return `<tr><td>${esc(p.ref)}</td><td>№${sp.number}</td><td>${esc(p.purpose_ru)}<div class="note">${p.method==='ESCROW'?'Эскроу-счёт в банке, банк раскрывает после получения товара':(p.method==='LC'?'Аккредитив':'Банковский перевод')}</div></td>
-        <td>${money(p.amount,c)}</td><td>${esc(p.due_at||'—')}</td><td>${payPill(p.status)}${ev}</td>
+        <td style="white-space:nowrap">${money(p.amount,c)}</td><td>${esc(p.due_at||'—')}</td><td>${payPill(p.status)}${ev}</td>
         <td>${inv?`<button class="link" data-doc="inv" data-id="${inv.id}">${esc(inv.number)}</button>`:'<span class="note">счёт после события</span>'}</td></tr>`; }).join('');
-    return `<div class="panel"><h3>Платежи · цифровой двойник</h3><p class="note">Перевод идёт между банковскими счетами сторон. TWH хранит обязательство, статус, референс и сверку со счётом.</p>
-      <table class="t"><tr><th>Платёж</th><th>Спец.</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th>Счёт</th></tr>${rows}</table></div>${bankPanel()}`;
+    const line = `Оплачено и сверено ${money(s.paid,c)} из ${money(s.limit,c)}. Ожидает оплаты ${money(s.awaiting,c)}.${Number(s.escrow)?` На эскроу ${money(s.escrow,c)}.`:''}`;
+    return `<div class="panel"><h3>Платежи</h3><p class="note">${line}</p>
+      <table class="t"><tr><th>Платёж</th><th>Спец.</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th>Счёт</th></tr>${rows}</table>
+      ${more('Как это работает', '<p>Перевод идёт между банковскими счетами сторон. TWH хранит обязательство, статус, референс и сверку со счётом.</p>')}</div>${bankPanel()}`;
   }
   function vTransport(){
     if (!DL()) return noDeal();
@@ -540,87 +644,100 @@
   }
   function vTimeline(){
     const items = MARKET.timeline(W).slice().reverse().map(e => `<li><span class="note">${esc(new Date(e.at).toLocaleString('ru-RU'))}</span><span class="${e.actor==='system'?'who-system':(e.actor==='bank'?'who-bank':'who-supplier')}">${esc(MARKET.actorName(W, e.actor))}</span><span>${esc(e.text)}</span></li>`).join('');
-    return `<div class="panel"><h3>Хронология: от регистрации до исполнения</h3><ul class="timeline">${items}</ul></div>`;
+    return `<div class="panel"><h3>Хронология</h3><ul class="timeline">${items}</ul></div>`;
   }
 
   /* ---------- компании и регистрация ---------- */
   function vCompanies(){
     const rows = W.companies.map(c => `<tr><td><b>${esc(c.name)}</b>${c.id===acting?' (вы)':''}<div class="note">${esc(c.email)}</div></td><td>${esc(MARKET.ROLE_RU[c.role])}</td><td>${esc(c.country)}<div class="note">${esc(c.reg)}</div></td>
-      <td class="note">${c.role==='supplier'?`${c.certs.map(compShort).join(', ')||'—'}<br>экспорт: ${c.export_to.map(k=>RULES.routes[k].name_ru).join(', ')||'не указан'} · ${c.lead_time_days} дн.`:'—'}</td>
-      <td><button data-actas="${c.id}">Войти как</button></td></tr>`).join('');
+      <td class="note">${c.role==='supplier'?`${c.certs.map(compShort).join(', ')||'—'}<br>экспорт: ${c.export_to.map(k=>RULES.routes[k].name_ru).join(', ')||'не указан'}, ${c.lead_time_days} дн.`:'—'}</td>
+      <td><button class="sm" data-actas="${c.id}">Войти как</button></td></tr>`).join('');
     const routes = Object.entries(RULES.routes).filter(([k])=>k!=='OTHER');
     return `<div class="panel"><h3>Зарегистрированные компании</h3><table class="t"><tr><th>Компания</th><th>Роль</th><th>Страна, рег. №</th><th>Сертификаты и экспорт</th><th></th></tr>${rows}</table></div>
-    <div class="panel" id="regPanel"><h3>Регистрация компании</h3>
-      <div class="row"><label>Роль<select id="g_role"><option value="buyer">Покупатель</option><option value="supplier">Поставщик</option></select></label>
-        <label>Наименование<input id="g_name" placeholder="ТОО «Название»"></label>
-        <label>Страна<select id="g_country">${opts([['Казахстан','Казахстан'],['Узбекистан','Узбекистан'],['Кыргызстан','Кыргызстан'],['Россия','Россия'],['Таджикистан','Таджикистан'],['Другая','Другая']],'Казахстан')}</select></label>
-        <label>БИН / рег. №<input id="g_reg" placeholder="12 цифр для Казахстана"></label></div>
-      <div class="row"><label>E-mail<input id="g_email" placeholder="sales@company.kz"></label><label>Представитель<input id="g_rep" placeholder="ФИО, должность"></label>
-        <label>Город<input id="g_city"></label><label>Адрес<input id="g_addr"></label></div>
-      <div class="row"><label>Банк<input id="g_bank"></label><label>IBAN<input id="g_iban" placeholder="KZ… (20 символов)"></label><label>SWIFT/BIC<input id="g_swift" placeholder="HSBKKZKX"></label></div>
-      <div id="g_supplier" style="display:none;margin-top:8px"><b style="font-size:13px">Для поставщика</b>
-        <div class="row"><label>Обычный срок отгрузки, дней<input id="g_lead" type="number" value="14"></label></div>
-        <div class="note" style="margin-top:6px">Сертификаты</div><div class="checks">${MARKET.COMPLIANCE.filter(c=>c.id!=='shelf_75').map(c=>`<label><input type="checkbox" data-cert="${c.id}">${esc(c.ru)}</label>`).join('')}</div>
-        <div class="note">Экспортирует в</div><div class="checks">${routes.map(([k,r])=>`<label><input type="checkbox" data-exp="${k}">${esc(r.name_ru)}</label>`).join('')}</div></div>
-      <p class="note">БИН, IBAN и SWIFT проверяются по формату. Проверку существования счёта по IBAN можно будет подключить через банк-партнёр в системе Open Banking НПК.</p>
-      <p><button class="primary" id="g_save">Зарегистрировать</button></p></div>`;
+    <div id="regPanel">${wizard('reg', 'Регистрация компании', [
+      { title:'Компания', html:`<div class="row"><label>Роль<select id="g_role"><option value="buyer">Покупатель</option><option value="supplier">Поставщик</option></select></label>
+          <label>Страна<select id="g_country">${opts([['Казахстан','Казахстан'],['Узбекистан','Узбекистан'],['Кыргызстан','Кыргызстан'],['Россия','Россия'],['Таджикистан','Таджикистан'],['Другая','Другая']],'Казахстан')}</select></label></div>
+        <div class="row"><label>Наименование<input id="g_name" placeholder="ТОО «Название»"></label><label>БИН / рег. №<input id="g_reg" placeholder="12 цифр для Казахстана"></label></div>` },
+      { title:'Контакты', html:`<div class="row"><label>E-mail<input id="g_email" placeholder="sales@company.kz"></label><label>Представитель<input id="g_rep" placeholder="ФИО, должность"></label></div>
+        <div class="row"><label>Город<input id="g_city"></label><label>Адрес<input id="g_addr"></label></div>` },
+      { title:'Банк', html:`<div class="row"><label>Банк<input id="g_bank"></label></div><div class="row"><label>IBAN<input id="g_iban" placeholder="KZ… (20 символов)"></label><label>SWIFT/BIC<input id="g_swift" placeholder="HSBKKZKX"></label></div>
+        <p class="note" style="margin:0">БИН, IBAN и SWIFT проверяются по формату.</p>
+        ${more('Подробнее', '<p>Проверку существования счёта по IBAN можно будет подключить через банк-партнёр в системе Open Banking НПК.</p>')}` },
+      { id:'g_supplier', when:'supplier', title:'Для поставщика', html:`<div class="row"><label>Обычный срок отгрузки, дней<input id="g_lead" type="number" value="14"></label></div>
+        <div class="note">Сертификаты</div><div class="checks">${MARKET.COMPLIANCE.filter(c=>c.id!=='shelf_75').map(c=>`<label><input type="checkbox" data-cert="${c.id}">${esc(c.ru)}</label>`).join('')}</div>
+        <div class="note">Экспортирует в</div><div class="checks">${routes.map(([k,r])=>`<label><input type="checkbox" data-exp="${k}">${esc(r.name_ru)}</label>`).join('')}</div>` }
+    ], `<button class="primary" id="g_save" data-wfinal>Зарегистрировать</button>`)}</div>`;
   }
 
   /* ---------- рендер ---------- */
   function render(){
     const c = me();
     document.body.className = c && c.role==='buyer' ? 'as-buyer' : '';
-    $('dealref').textContent = DL() ? `${DL().deal.ref} · договор ${DL().contract.number}` : (W.rfqs.length ? W.rfqs[W.rfqs.length-1].ref : 'каталог');
+    $('dealref').textContent = DL() ? `${DL().deal.ref}, договор ${DL().contract.number}` : (W.rfqs.length ? W.rfqs[W.rfqs.length-1].ref : 'каталог');
     renderActing();
     document.querySelectorAll('#tabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab===tab); b.classList.toggle('muted-tab', !!b.dataset.deal && !DL()); });
-    renderTurn(); renderStats();
+    renderTurn();
     $('view').innerHTML = ({catalog:vCatalog, rfq:vRfq, contract:vContract, specs:vSpecs, payments:vPayments, transport:vTransport, timeline:vTimeline, companies:vCompanies}[tab])();
-    // Новая вкладка или другая компания: вид появляется плавно. Ход и цифры: только если изменились.
+    restoreDrafts();
+    document.querySelectorAll('#view .wiz').forEach(w => applyWiz(w));
+    // Новая вкладка или другая компания: вид появляется плавно. «Ваш ход»: только если изменился.
     const viewKey = tab + '|' + acting;
     if (viewKey !== shown.view) { shown.view = viewKey; fadeIn($('view')); }
-    if ($('turn').innerHTML !== shown.turn) { shown.turn = $('turn').innerHTML; fadeIn($('turn').querySelector('.acts')); }
-    if ($('stats').innerHTML !== shown.stats) { shown.stats = $('stats').innerHTML; document.querySelectorAll('#stats .v').forEach(fadeIn); }
+    const turnKey = $('turn').textContent;
+    if (turnKey !== shown.turn) { shown.turn = turnKey; fadeIn($('turn').querySelector('.acts')); }
   }
+  const goTab = (t, scroll) => { tab = t; save(); render(); if (scroll) { const r = $('tabs').getBoundingClientRect(); if (r.top > innerHeight * .6 || r.top < 0) smoothTo($('tabs')); } };
 
   /* ---------- события ---------- */
   $('acting').onchange = e => { acting = e.target.value; save(); render(); };
-  $('goReg').onclick = () => { tab='companies'; save(); render(); const p=$('regPanel'); if (p && p.scrollIntoView) p.scrollIntoView(); };
-  $('tabs').onclick = e => { const t=e.target.dataset.tab; if(t){ tab=t; save(); render(); } };
-  $('reset').onclick = () => { if (confirm('Сбросить демо и начать заново?')) { W = MARKET.createWorkspace(SEED, nowIso()); acting = W.companies.find(c=>c.role==='buyer').id; tab='catalog'; basket=[]; window.__rf=null; save(); render(); toast('Демо сброшено'); } };
+  $('goReg').onclick = () => { goTab('companies'); const p=$('regPanel'); if (p) smoothTo(p); const f = p && p.querySelector('.wstep:not([hidden]) input'); if (f) f.focus({ preventScroll: true }); };
+  $('tabs').onclick = e => { const t=e.target.dataset.tab; if(t) goTab(t); };
+  // «Сбросить демо»: без окна подтверждения, второе нажатие в течение 3 секунд.
+  let armed = 0;
+  const disarm = () => { clearTimeout(armed); armed = 0; $('reset').textContent = 'Сбросить демо'; $('reset').classList.remove('armed'); };
+  $('reset').onclick = () => {
+    if (!armed) { $('reset').textContent = 'Точно? Нажмите ещё раз'; $('reset').classList.add('armed'); armed = setTimeout(disarm, 3000); return; }
+    disarm();
+    W = MARKET.createWorkspace(SEED, nowIso()); acting = W.companies.find(c=>c.role==='buyer').id; tab='catalog'; basket=[]; drafts={}; wiz={}; window.__rf=null; save(); render(); toast('Демо сброшено');
+  };
 
   document.body.addEventListener('click', e => {
     const t = e.target, now = nowIso();
-    if (t.dataset.goto) { tab = t.dataset.goto; save(); render(); return; }
+    if (!t.dataset) return;
+    if (t.dataset.wnext !== undefined || t.dataset.wprev !== undefined) { const root = t.closest('.wiz'); if (root) moveWiz(root, t.dataset.wnext !== undefined ? 1 : -1, finePointer); return; }
+    if (t.dataset.goto) { goTab(t.dataset.goto, true); return; }
     if (t.dataset.actas) { acting = t.dataset.actas; save(); render(); toast('Вы действуете как «'+me().name+'»'); return; }
     if (t.dataset.doc){ ({contract:docContract, spec:()=>docSpec(t.dataset.id), inv:()=>docInv(t.dataset.id), cmr:()=>docCmr(t.dataset.id)})[t.dataset.doc](); return; }
     if (t.dataset.basket) { const p = W.catalog.find(x=>x.id===t.dataset.basket); basket.push({ hs:p.hs, name:p.name, unit:p.unit, qty:Math.max(p.moq||0, 1000), target_price:'', specification:'', from_product:p.id }); save(); render(); return; }
     if (t.dataset.unbasket) { basket = basket.filter(l => l.from_product !== t.dataset.unbasket); save(); render(); return; }
     if (t.dataset.rmline !== undefined) { basket.splice(Number(t.dataset.rmline),1); save(); render(); return; }
     if (t.id==='r_addhs') { const h = RULES.categories.bakery.hs_codes.find(x=>x.code===$('r_hs').value); basket.push({ hs:h.code, name:h.ru, unit:'кг', qty:1000, target_price:'', specification:'' }); save(); render(); return; }
-    if (t.id==='p_add') run(w => MARKET.addProduct(w, acting, { name:$('p_name').value, hs:$('p_hs').value, price:$('p_price').value, unit:$('p_unit').value, moq:$('p_moq').value, shelf_life_months:$('p_shelf').value }, now), 'Товар опубликован в каталоге');
+    if (t.id==='p_add') submitting([mine('p_')], [wizKey('prod')], () => run(w => MARKET.addProduct(w, acting, { name:$('p_name').value, hs:$('p_hs').value, price:$('p_price').value, unit:$('p_unit').value, moq:$('p_moq').value, shelf_life_months:$('p_shelf').value }, now), 'Товар опубликован в каталоге'));
     if (t.id==='r_create') {
       const compliance = [...document.querySelectorAll('[data-comp]')].filter(x=>x.checked).map(x=>x.dataset.comp);
-      if (run(w => MARKET.createRFQ(w, acting, { lines: basket, route:$('r_route').value, delivery_place:$('r_place').value, incoterms:$('r_inc').value, currency:$('r_cur').value, payment_preset:$('r_pay').value, delivery_date:$('r_del').value, offer_deadline:$('r_dead').value, compliance }, now), 'Поставщики подобраны. Выберите, кому отправить запрос.')) { basket=[]; tab='rfq'; save(); render(); }
+      const args = { lines: basket, route:$('r_route').value, delivery_place:$('r_place').value, incoterms:$('r_inc').value, currency:$('r_cur').value, payment_preset:$('r_pay').value, delivery_date:$('r_del').value, offer_deadline:$('r_dead').value, compliance };
+      if (submitting([mine('r_'), mine('comp:')], [wizKey('rfq')], () => run(w => MARKET.createRFQ(w, acting, args, now), 'Поставщики подобраны. Выберите, кому отправить запрос.'))) { basket=[]; tab='rfq'; save(); render(); }
     }
-    if (t.dataset.send) { const ids = [...document.querySelectorAll('[data-pick]')].filter(x=>x.checked).map(x=>x.dataset.pick); run(w => MARKET.sendRFQ(w, acting, t.dataset.send, ids, now), 'Запрос отправлен выбранным поставщикам'); }
+    if (t.dataset.send) { const ids = [...document.querySelectorAll('[data-pick]')].filter(x=>x.checked).map(x=>x.dataset.pick); submitting([mine('pick:')], [], () => run(w => MARKET.sendRFQ(w, acting, t.dataset.send, ids, now), 'Запрос отправлен выбранным поставщикам')); }
     if (t.dataset.offer) { const r = W.rfqs.find(x=>x.id===t.dataset.offer);
-      run(w => MARKET.submitOffer(w, acting, r.id, { product_ids: r.lines.map((_,k)=>$('o_prod'+k).value), prices: r.lines.map((_,k)=>Number($('o_p'+k).value)), lead_time_days:$('o_lead').value, valid_until:$('o_valid').value, note:$('o_note').value }, now), 'Предложение отправлено покупателю'); }
-    if (t.dataset.decline) run(w => MARKET.declineRFQ(w, acting, t.dataset.decline, $('o_reason').value, now), 'Вы отказались от запроса');
-    if (t.dataset.close) run(w => MARKET.closeRFQ(w, acting, t.dataset.close, now), 'Запрос закрыт');
+      const args = { product_ids: r.lines.map((_,k)=>$('o_prod'+k).value), prices: r.lines.map((_,k)=>Number($('o_p'+k).value)), lead_time_days:$('o_lead').value, valid_until:$('o_valid').value, note:$('o_note').value };
+      submitting([mine('o_')], [wizKey('offer:'+r.id)], () => run(w => MARKET.submitOffer(w, acting, r.id, args, now), 'Предложение отправлено покупателю')); }
+    if (t.dataset.decline) { const reason = $('o_reason').value; submitting([mine('o_')], [wizKey('offer:'+t.dataset.decline)], () => run(w => MARKET.declineRFQ(w, acting, t.dataset.decline, reason, now), 'Вы отказались от запроса')); }
+    if (t.dataset.close) submitting([mine('pick:')], [], () => run(w => MARKET.closeRFQ(w, acting, t.dataset.close, now), 'Запрос закрыт'));
     if (t.dataset.reject) run(w => MARKET.rejectOffer(w, acting, t.dataset.reject, now), 'Предложение отклонено');
     if (t.dataset.accept) { if (run(w => MARKET.acceptOffer(w, acting, t.dataset.accept, now), 'Сделка создана: договор собран из RFQ и предложения')) { tab='contract'; save(); render(); } }
     if (t.id==='g_save') {
       const p = { role:$('g_role').value, name:$('g_name').value, country:$('g_country').value, reg:$('g_reg').value, email:$('g_email').value, rep:$('g_rep').value,
         city:$('g_city').value, address:$('g_addr').value, bank:$('g_bank').value, iban:$('g_iban').value, swift:$('g_swift').value, lead_time_days:$('g_lead').value,
         certs:[...document.querySelectorAll('[data-cert]')].filter(x=>x.checked).map(x=>x.dataset.cert), export_to:[...document.querySelectorAll('[data-exp]')].filter(x=>x.checked).map(x=>x.dataset.exp) };
-      if (run(w => MARKET.registerCompany(w, p, now))) { acting = W.companies[W.companies.length-1].id; tab = p.role==='supplier' ? 'catalog' : 'catalog'; save(); render(); toast('Компания зарегистрирована. Вы действуете от её имени.'); }
+      if (submitting(['g_','cert:','exp:'], ['reg'], () => run(w => MARKET.registerCompany(w, p, now)))) { acting = W.companies[W.companies.length-1].id; tab = p.role==='supplier' ? 'catalog' : 'catalog'; save(); render(); toast('Компания зарегистрирована. Вы действуете от её имени.'); }
     }
     const a = t.dataset.act, id = t.dataset.id;
     if (a==='approve_contract') run(w => MARKET.approveContract(w, acting, now), 'Договор согласован с вашей стороны');
     if (a==='approve_spec') deal((s, role)=>DEAL.approveSpec(s, role, id, now), 'Спецификация согласована');
-    if (a==='pay') { const ref=$('ref_'+t.dataset.i).value; deal((s, role)=>DEAL.markPaymentSent(s, role, id, { bank_reference: ref }, now), 'Оплата отмечена. Поставщик увидит её у себя.'); }
+    if (a==='pay') { const ref=$('ref_'+t.dataset.i).value; submitting([mine('ref_')], [], () => deal((s, role)=>DEAL.markPaymentSent(s, role, id, { bank_reference: ref }, now), 'Оплата отмечена. Поставщик увидит её у себя.')); }
     if (a==='confirm_payment') deal((s, role)=>DEAL.confirmPayment(s, role, id, now), 'Поступление подтверждено и сверено со счётом');
-    if (a==='ship') { const v=$('veh_'+t.dataset.i).value; deal((s, role)=>DEAL.issueCMR(s, role, id, { vehicle: v }, now), 'CMR выписана, груз в пути'); }
+    if (a==='ship') { const v=$('veh_'+t.dataset.i).value; submitting([mine('veh_')], [], () => deal((s, role)=>DEAL.issueCMR(s, role, id, { vehicle: v }, now), 'CMR выписана, груз в пути')); }
     if (a==='deliver') deal((s, role)=>DEAL.confirmDelivery(s, role, id, now), 'Получение подтверждено');
     if (a==='bank_sync') {
       const link = (W.bank_links||{})[acting]; if (!link) { tab='payments'; save(); render(); return; }
@@ -630,14 +747,37 @@
       const stmt = BANK.sandboxStatement(DL(), { supplier: MARKET.company(W, DL().parties.supplier_id), buyer: MARKET.company(W, DL().parties.buyer_id) }, link, now);
       if (run(w => MARKET.bankSync(w, acting, stmt, now))) { const got = DL().payments.filter(p=>p.status==='RECONCILED').length - before; tab='payments'; save(); render(); toast(got ? `Банк подтвердил поступление: засчитано платежей ${got}` : 'Новых поступлений по счетам сделки нет'); }
     }
-    if (t.id==='bk_connect') run(w => MARKET.connectBank(w, acting, { bank: $('bk_bank').value, iban: $('bk_iban').value, mode: $('bk_mode').value }, now), 'Выписка подключена. Поступления будут сверяться автоматически');
+    if (t.id==='bk_connect') { const args = { bank: $('bk_bank').value, iban: $('bk_iban').value, mode: $('bk_mode').value }; submitting([mine('bk_')], [], () => run(w => MARKET.connectBank(w, acting, args, now), 'Выписка подключена. Поступления будут сверяться автоматически')); }
     if (t.id==='bk_disconnect') run(w => MARKET.disconnectBank(w, acting, now), 'Выписка отключена, данные удалены');
+  });
+  // Черновики: всё, что вводится в формах, сохраняется сразу (с короткой задержкой).
+  const remember = t => { const k = draftKey(t); if (!k) return; drafts[k] = t.type === 'checkbox' ? t.checked : t.value; saveSoon(); };
+  document.body.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset && t.dataset.line !== undefined) { const l = basket[Number(t.dataset.line)]; if (l) { l[t.dataset.f] = t.dataset.f==='specification' ? t.value : (Number(t.value)||''); saveSoon(); } return; }
+    if (t.closest && t.closest('#view, #turn')) remember(t);
   });
   document.body.addEventListener('change', e => {
     const t = e.target;
     if (t.dataset.line !== undefined) { const l = basket[Number(t.dataset.line)]; l[t.dataset.f] = t.dataset.f==='specification' ? t.value : (Number(t.value)||''); save(); return; }
-    if (t.id==='r_route' || t.id==='r_inc') { window.__rf = { route:$('r_route').value, inc:$('r_inc').value }; $('r_docs').innerHTML = '<b>Documents</b> (по правилам маршрута): ' + esc(MARKET.defaultDocuments(window.__rf.route, window.__rf.inc).join('; ')); }
-    if (t.id==='g_role') { $('g_supplier').style.display = t.value==='supplier' ? '' : 'none'; }
+    if (t.closest && t.closest('#view, #turn')) remember(t);
+    if (t.id==='r_route' || t.id==='r_inc') { window.__rf = { route:$('r_route').value, inc:$('r_inc').value }; updateDocs(); }
+    if (t.id==='g_role') { const root = t.closest('.wiz'); if (root) applyWiz(root); }
+  });
+  // Enter: к следующему полю; с последнего поля группы — к следующей группе. В «Ваш ход» Enter нажимает кнопку действия.
+  document.body.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (!t.matches || !t.matches('input:not([type=checkbox]),select')) return;
+    const act = t.closest('.act');
+    if (act && t.closest('#turn')) { const b = act.querySelector('button'); if (b) { e.preventDefault(); b.click(); } return; }
+    const step = t.closest('.wstep'), root = t.closest('.wiz');
+    if (!step || !root) return;
+    e.preventDefault();
+    const fields = fieldsIn(step), i = fields.indexOf(t);
+    if (i >= 0 && i < fields.length - 1) { fields[i + 1].focus(); return; }
+    const list = wizSteps(root);
+    if (list.indexOf(step) < list.length - 1) moveWiz(root, 1, true);
   });
 
   render();

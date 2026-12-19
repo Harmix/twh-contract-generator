@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=19">
+<link rel="stylesheet" href="../ui.css?v=20">
 </head>
 <body class="deal">
 
@@ -394,7 +394,8 @@
     }
     const figs = figures();
     const ev = myEvents().slice(-5).reverse();
-    top += stagesHtml();
+    // the deal stages belong to the status, so they sit inside its card
+    top = top.replace(/<\/section>$/, stagesHtml() + '</section>');
     const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Requests and offers', 'Запросы и предложения');
     // Under the status: the figures as a short list of facts beside the recent activity (stacked on a phone).
     const figsHtml = figs.length ? `<section class="home-figs"><h2 class="h2">${esc(figHead)}</h2>${moneyBar()}<dl class="figs" aria-label="${esc(figHead)}">${figs.map(f => `<div class="fig"><dt class="k">${f.sw ? `<i class="sw ${f.sw}" aria-hidden="true"></i>` : f.ic ? icon(f.ic) : ''}${esc(f.k)}</dt><dd class="v">${f.v}</dd></div>`).join('')}</dl></section>` : '';
@@ -422,7 +423,7 @@
     const d = DL();
     if (!d || !myRole()) return '';
     const s = DEAL.summary(d), lim = Number(s.limit) || 0;
-    if (!lim) return '';
+    if (!lim || !(Number(s.paid) || Number(s.awaiting))) return '';
     const pct = v => Math.max(0, Math.min(100, (Number(v) || 0) / lim * 100)).toFixed(2);
     return `<div class="mbar" role="img" aria-label="${esc(P(`${money(s.paid, d.deal.currency)} paid and matched, ${money(s.awaiting, d.deal.currency)} awaiting payment, of ${money(lim, d.deal.currency)}`, `Оплачено и сверено ${money(s.paid, d.deal.currency)}, ожидает оплаты ${money(s.awaiting, d.deal.currency)}, из ${money(lim, d.deal.currency)}`))}"><i class="paid" style="width:${pct(s.paid)}%"></i><i class="due" style="width:${pct(s.awaiting)}%"></i></div>`;
   }
@@ -915,6 +916,10 @@
 
   /* ---------- icons: one small set, drawn with lines (24 grid, Lucide shapes) ---------- */
   const IC = {
+    inflow: '<path d="M17 7 7 17M16 17H7V8"/>',
+    outflow: '<path d="M7 17 17 7M8 7h9v9"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+    chev: '<path d="m9 6 6 6-6 6"/>',
     request: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
     offer: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
     contract: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
@@ -968,18 +973,21 @@
   // ['#', 'Title'] starts a titled group, so a long list reads as a few short ones
   const pairs = list => { const xs = list.filter(x => x && (x[0] === '#' || (x[1] !== '' && x[1] != null)));
     const row = ([k, v, raw]) => `<div class="fact"><dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd></div>`;
-    if (!xs.some(x => x[0] === '#')) return `<dl class="facts">${xs.map(row).join('')}</dl>`;
+    if (!xs.some(x => x[0] === '#')) return `<div class="fgroups"><section class="fgroup"><dl class="facts">${xs.map(row).join('')}</dl></section></div>`;
     let out = '', open = false;
     xs.forEach(x => { if (x[0] === '#') { out += (open ? '</dl></section>' : '') + `<section class="fgroup"><h3 class="grp">${esc(x[1])}</h3><dl class="facts">`; open = true; } else out += row(x); });
-    return `<div class="fgroups">${out}${open ? '</dl></section>' : ''}</div>`; };
+    out = (out + (open ? '</dl></section>' : '')).replace(/<section class="fgroup"><h3 class="grp">[^<]*<\/h3><dl class="facts"><\/dl><\/section>/g, '');
+    return `<div class="fgroups">${out}</div>`; };
   const iconLines = (arr, k) => arr.map(x => `<span class="ln il">${icon(k)}<span>${esc(x)}</span></span>`).join('');
   const lines = arr => arr.map(x => `<span class="ln">${esc(x)}</span>`).join('');
   const navLink = (href, label) => `<a class="textlink inl" href="${esc(hashOf(href))}" data-nav="${esc(href)}">${esc(label)}</a>`;
   const h2 = t => `<h2 class="h2">${esc(t)}</h2>`;
+  const h3g = t => `<h2 class="h2 sec-t">${esc(t)}</h2>`;
+  const panel = (t, body) => `<section class="panel"><h2 class="h2 ptitle">${esc(t)}</h2>${body}</section>`;
   const empty = t => `<p class="empty">${esc(t)}</p>`;
   const secHead = (h, sub, acts) => `<div class="head"><h1 class="q">${esc(h)}</h1>${acts ? `<div class="acts">${acts}</div>` : ''}</div>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}`;
   const subHtml = sub => !sub ? '' : typeof sub === 'object' ? `<p class="sub">${pill(sub.st, sub.tone)}${sub.text ? ' ' + esc(sub.text) : ''}</p>` : `<p class="sub">${esc(sub)}</p>`;
-  const itemHead = (h, sub, acts, lead) => `<div class="topline">${UI.backHtml()}</div>${lead ? `<div class="ihead">${lead}<div class="ihead-t"><h1 class="q">${esc(h)}</h1>${subHtml(sub)}</div></div>` : `<h1 class="q">${esc(h)}</h1>${subHtml(sub)}`}${acts ? `<div class="acts">${acts}</div>` : ''}`;
+  const itemHead = (h, sub, acts, lead) => `<div class="topline">${UI.backHtml()}</div><div class="ihead">${lead || ''}<div class="ihead-t"><h1 class="q">${esc(h)}</h1>${subHtml(sub)}</div>${acts ? `<div class="acts ihead-a">${acts}</div>` : ''}</div>`;
   const docBtn = (kind, id, label) => `<button type="button" class="btn btn-secondary" data-doc="${kind}"${id ? ` data-id="${esc(id)}"` : ''}>${esc(label)}</button>`;
   /* the actions on one item or section: the same buttons as Your move, the main one first */
   const movesBtns = ms => ms.map((m, i) => moveBtn(m, i === 0)).join('');
@@ -987,7 +995,7 @@
   // in a section head only buttons that say which item they act on: two plain "Reply" buttons would not
   const movesIn = (sec, extra) => { const ms = myMoves().filter(m => (m.item && (m.item === sec || m.item.startsWith(sec + '/'))) || (extra && extra(m)));
     return movesBtns(ms.filter(m => ms.filter(x => x.go === m.go).length === 1)); };
-  const approvals = (appr, ver) => ['supplier', 'buyer'].map(r => [n(MARKET.actorName(W, r)), appr[r] === ver ? P('Approved', 'Согласовал') : P('Not yet', 'Ещё нет')]);
+  const approvals = (appr, ver) => ['supplier', 'buyer'].map(r => [n(MARKET.actorName(W, r)), appr[r] === ver ? pill(P('Approved', 'Согласовал'), 'ok') : pill(P('Not yet', 'Ещё нет'), 'wait'), true]);
 
   /* events that concern this company: its own steps, its requests and offers, its deal */
   function myEvents(){
@@ -1068,8 +1076,8 @@
         [P('Required', 'Требования'), iconLines(r.compliance.map(c => UI.comp(c)), 'shield') || esc(P('Nothing extra', 'Без дополнительных')), true],
         [P('Shipping documents', 'Документы к отгрузке'), iconLines((r.documents || []).map(UI.docName), 'file'), true]
       ]) +
-      (offers.length ? h2(P('Offers', 'Предложения')) + openRows(offers) : (r.status === 'SENT' && buyer ? h2(P('Offers', 'Предложения')) + empty(P(`No offers yet. They are due ${date(r.offer_deadline)}.`, `Предложений пока нет. Срок до ${date(r.offer_deadline)}.`)) : '')) +
-      (matches.length ? h2(buyer ? P('Supplier match', 'Подбор поставщиков') : P('Your match', 'Ваша оценка в подборе')) + matchRows(r, matches) : '');
+      (offers.length ? panel(P('Offers', 'Предложения'), openRows(offers)) : (r.status === 'SENT' && buyer ? panel(P('Offers', 'Предложения'), empty(P(`No offers yet. They are due ${date(r.offer_deadline)}.`, `Предложений пока нет. Срок до ${date(r.offer_deadline)}.`))) : '')) +
+      (matches.length ? panel(buyer ? P('Supplier match', 'Подбор поставщиков') : P('Your match', 'Ваша оценка в подборе'), matchRows(r, matches)) : '');
   }
   function offerDetail(o){
     const r = W.rfqs.find(x => x.id === o.rfq_id), cur = r.currency;
@@ -1079,9 +1087,8 @@
     const m = r.matches.find(x => x.supplier_id === o.supplier_id);
     return itemHead(P('Offer ', 'Предложение ') + o.ref, { st: UI.status('offer', o.status), tone: toneOf(o.status), text: short(o.supplier_id) }, acts, tile('offer')) +
       pairs([
+['#', P('Offer', 'Предложение')],
         [P('Request', 'Запрос'), navLink('requests/' + r.ref, r.ref), true],
-        [P('Supplier', 'Поставщик'), cname(o.supplier_id)],
-        [P('Buyer', 'Покупатель'), cname(r.buyer_id)],
         [P('Goods', 'Товары'), lines(goods), true],
         [P('Total', 'Сумма'), money(o.total, cur)],
         [P('Ships in', 'Отгрузка за'), days(o.lead_time_days)],
@@ -1089,9 +1096,12 @@
         [P('In time for delivery', 'Успевает к сроку'), o.meets_delivery ? P('Yes', 'Да') : P('No, later than asked', 'Нет, позже срока')],
         [P('Valid until', 'Действует до'), date(o.valid_until)],
         [P('Comment', 'Комментарий'), o.note || ''],
-        [P('Sent', 'Отправлено'), date(o.created_at)]
+        [P('Sent', 'Отправлено'), date(o.created_at)],
+        ['#', P('Parties', 'Стороны')],
+        [P('Supplier', 'Поставщик'), cname(o.supplier_id)],
+        [P('Buyer', 'Покупатель'), cname(r.buyer_id)]
       ]) +
-      (m ? h2(P('Match score', 'Оценка подбора')) + matchRows(r, [m]) : '');
+      (m ? panel(P('Match score', 'Оценка подбора'), matchRows(r, [m])) : '');
   }
 
   /* ---------- Contract ---------- */
@@ -1113,16 +1123,19 @@
       const src = sources();
       return itemHead(P('Contract ', 'Договор ') + d.contract.number, { st: UI.status('contract', d.contract.status), tone: movesFor('contract/' + key) ? 'act' : toneOf(d.contract.status) }, movesFor('contract/' + key) + docBtn('contract', '', P('Open contract', 'Открыть договор')), tile('contract')) +
         pairs([
+          ['#', P('Terms', 'Условия')],
           [P('Number', 'Номер'), `${d.contract.number}, ${P('version', 'версия')} ${d.contract.version}`],
-          [P('Supplier', 'Поставщик'), cname(d.parties.supplier_id)],
-          [P('Buyer', 'Покупатель'), cname(d.parties.buyer_id)],
           [P('Contract value', 'Сумма договора'), money(d.deal.frame_limit, cur)],
           [P('Payment', 'Оплата'), `${cur}, ${UI.preset(d.deal.payment_preset)}`],
           [P('Delivery', 'Поставка'), `${d.deal.incoterms}, ${n(d.deal.delivery_place)}`],
-          [P('Created', 'Создан'), date(d.deal.created_at)]
+          [P('Created', 'Создан'), date(d.deal.created_at)],
+          ['#', P('Parties', 'Стороны')],
+          [P('Supplier', 'Поставщик'), cname(d.parties.supplier_id)],
+          [P('Buyer', 'Покупатель'), cname(d.parties.buyer_id)],
+          ['#', P('Approvals', 'Согласование')],
         ].concat(approvals(d.contract.approvals, d.contract.version))) +
-        (src.length ? more(P('Where the data came from', 'Откуда взялись данные'), kv(src)) : '') +
-        (d.specs.length ? h2(P('Specifications', 'Спецификации')) + openRows(d.specs.map(sp => ({ href: 'contract/' + specKey(sp), ic: 'spec', t1: P('Specification No. ', 'Спецификация №') + sp.number, st: UI.status('spec', sp.status), tone: toneOf(sp.status), e1: money(DEAL.specTotal(sp), cur) }))) : '');
+        (src.length ? `<details class="more pmore"><summary>${icon('info')}<span>${esc(P('Where the data came from', 'Откуда взялись данные'))}</span>${icon('chev', 'chev')}</summary>${kv(src)}</details>` : '') +
+        (d.specs.length ? panel(P('Specifications', 'Спецификации'), openRows(d.specs.map(sp => ({ href: 'contract/' + specKey(sp), ic: 'spec', t1: P('Specification No. ', 'Спецификация №') + sp.number, st: UI.status('spec', sp.status), tone: toneOf(sp.status), e1: money(DEAL.specTotal(sp), cur) })))) : '');
     }
     const sp = d.specs.find(x => specKey(x) === key);
     if (!sp) return null;
@@ -1131,17 +1144,21 @@
     return itemHead(P('Specification No. ', 'Спецификация №') + sp.number, { st: UI.status('spec', sp.status), tone: movesFor('contract/' + key) ? 'act' : toneOf(sp.status) }, movesFor('contract/' + key) + docBtn('spec', sp.id, P('Open specification', 'Открыть спецификацию')), tile('spec')) +
       (blocked.length ? `<p class="note">${esc(blocked.map(UI.tr).join(' '))}</p>` : '') +
       pairs([
+        ['#', P('Goods', 'Товары')],
         [P('Contract', 'Договор'), navLink('contract/' + d.contract.number, d.contract.number), true],
         [P('Goods', 'Товары'), lines(sp.items.map(it => `${n(it.name)}, ${num(it.qty)} ${n(it.unit)} ${P('at', 'по')} ${money(it.price, cur)}`)), true],
         [P('Total', 'Сумма'), money(DEAL.specTotal(sp), cur)],
+        ['#', P('Delivery', 'Поставка')],
         [P('Delivery by', 'Поставка до'), date(sp.delivery_date)],
         [P('Delivery place', 'Место поставки'), n(sp.delivery_place)],
         [P('Packaging', 'Упаковка'), n(sp.packaging)],
-        [P('Buyer requirements', 'Требования покупателя'), lines(specTerms(sp)), true],
-        [P('Agreed', 'Согласована'), sp.agreed_at ? date(sp.agreed_at) : '']
+        [P('Agreed', 'Согласована'), sp.agreed_at ? date(sp.agreed_at) : ''],
+        ['#', P('Buyer requirements', 'Требования покупателя')],
+        [P('Must have', 'Обязательно'), iconLines(specTerms(sp), 'shield'), true],
+        ['#', P('Approvals', 'Согласование')]
       ].concat(approvals(sp.approvals, sp.version))) +
-      (pays.length ? h2(P('Payments', 'Платежи')) + openRows(pays.map(payRow)) : '') +
-      (cmr ? h2(P('Delivery', 'Доставка')) + openRows([cmrRow(cmr)]) : '');
+      (pays.length ? panel(P('Payments', 'Платежи'), openRows(pays.map(payRow))) : '') +
+      (cmr ? panel(P('Delivery', 'Доставка'), openRows([cmrRow(cmr)])) : '');
   }
 
   /* the buyer's requirements the engine wrote into the specification, one per line */
@@ -1161,7 +1178,7 @@
     const d = DL();
     if (!d || !d.payments.length) return secHead(secTitle('payments')) + empty(P('Payments appear once the contract is agreed: each one with its invoice, due date and bank check.', 'Платежи появятся после согласования договора: у каждого свой счёт, срок и проверка по выписке.'));
     const c = d.deal.currency, sm = DEAL.summary(d);
-    const sub = P(`Paid and matched ${money(sm.paid, c)} of ${money(sm.limit, c)}. Waiting for ${money(sm.awaiting, c)}.`, `Оплачено и сверено ${money(sm.paid, c)} из ${money(sm.limit, c)}. Ожидает оплаты ${money(sm.awaiting, c)}.`) + (Number(sm.escrow) ? P(` In escrow ${money(sm.escrow, c)}.`, ` На эскроу ${money(sm.escrow, c)}.`) : '');
+    const sub = P(`Paid and matched ${money(sm.paid, c)} of ${money(sm.limit, c)}.`, `Оплачено и сверено ${money(sm.paid, c)} из ${money(sm.limit, c)}.`) + (Number(sm.awaiting) ? P(` Waiting for ${money(sm.awaiting, c)}.`, ` Ожидает оплаты ${money(sm.awaiting, c)}.`) : '') + (Number(sm.escrow) ? P(` In escrow ${money(sm.escrow, c)}.`, ` На эскроу ${money(sm.escrow, c)}.`) : '');
     return secHead(secTitle('payments'), sub, movesIn('payments')) + openRows(d.payments.map(payRow)) +
       (d.invoices.length ? h2(P('Invoices', 'Счета')) + openRows(d.invoices.map(i => ({ href: 'payments/' + i.number, ic: 'invoice', t1: P('Invoice ', 'Счёт ') + i.number, st: invStatus(i.status), tone: i.status === 'PAID' ? 'ok' : 'wait', t2: P((d.payments.find(p => p.id === i.payment_id) || {}).purpose_en || '', UI.clean(i.purpose_ru)), e1: money(i.amount, i.currency), e2: date(i.date) }))) : '') +
       bankBlock();
@@ -1177,32 +1194,36 @@
       const acts = movesFor('payments/' + key) + (pending ? movesBtns(myMoves().filter(x => x.flow === 'sync')) : '') + (inv ? docBtn('inv', inv.id, P('Open invoice', 'Открыть счёт')) : '');
       return itemHead(`${P(p.purpose_en, UI.clean(p.purpose_ru))}, ${money(p.amount, p.currency)}`, { st: UI.status('payment', p.status), tone: movesFor('payments/' + key) ? 'act' : p.status === 'PENDING' ? 'off' : toneOf(p.status), text: p.ref }, acts, tile('payment')) +
         pairs([
+          ['#', P('Payment', 'Платёж')],
           [P('Amount', 'Сумма'), money(p.amount, p.currency)],
-          [P('Status', 'Статус'), UI.status('payment', p.status)],
           [P('Due by', 'Срок'), p.due_at ? date(p.due_at) : P('Not due yet', 'Ещё не к оплате')],
+          [P('Buyer reference', 'Референс покупателя'), p.bank_reference || ''],
+          [P('Marked as paid', 'Отмечено оплаченным'), p.initiated_at ? when(p.initiated_at) : ''],
+          [P('Confirmed', 'Подтверждено'), p.confirmed_at ? when(p.confirmed_at) : ''],
           inv && [P('Invoice', 'Счёт'), navLink('payments/' + inv.number, inv.number), true],
           sp && [P('Specification', 'Спецификация'), navLink('contract/' + specKey(sp), P('Specification No. ', 'Спецификация №') + sp.number), true],
+          ['#', P('Bank details', 'Реквизиты')],
           [P('From', 'Плательщик'), cname(d.parties.buyer_id)],
           [P('To', 'Получатель'), n(b.beneficiary)],
           [P('Bank', 'Банк'), n(b.bank)],
-          ['IBAN', b.iban], ['SWIFT', b.swift],
-          [P('Buyer reference', 'Референс покупателя'), p.bank_reference || ''],
-          [P('Marked as paid', 'Отмечено оплаченным'), p.initiated_at ? when(p.initiated_at) : ''],
-          [P('Confirmed', 'Подтверждено'), p.confirmed_at ? when(p.confirmed_at) : '']
+          ['IBAN', b.iban], ['SWIFT', b.swift]
         ]) +
-        (m ? h2(P('Found in the bank statement', 'Найдено в выписке банка')) + pairs([[P('Bank', 'Банк'), n(m.bank)], [P('Bank reference', 'Референс банка'), m.reference], [P('Date', 'Дата'), date(m.date)], [P('Amount', 'Сумма'), money(m.amount, m.currency)], [P('Sender', 'Отправитель'), n(m.sender)]].concat((m.checks || []).map(c => [ru() ? UI.clean(c.label) : (CHECK_EN[c.label] || UI.clean(c.label)), c.ok ? P('Passed', 'Совпало') : (c.required ? P('Did not pass', 'Не совпало') : P('Not found, optional', 'Не найдено, необязательно'))]))) : '');
+        (m ? pairs([['#', P('Found in the bank statement', 'Найдено в выписке банка')], [P('Bank', 'Банк'), n(m.bank)], [P('Bank reference', 'Референс банка'), m.reference], [P('Date', 'Дата'), date(m.date)], [P('Amount', 'Сумма'), money(m.amount, m.currency)], [P('Sender', 'Отправитель'), n(m.sender)]]) +
+          ((m.checks || []).length ? panel(P('Checks against the contract', 'Сверка с договором'), `<ul class="checks">${m.checks.map(c => { const t = c.ok ? 'ok' : (c.required ? 'bad' : 'wait'); return `<li>${icon(c.ok ? 'check' : 'x', 'ck ck-' + t)}<span class="ck-l">${esc(ru() ? UI.clean(c.label) : (CHECK_EN[c.label] || UI.clean(c.label)))}</span>${pill(c.ok ? P('Passed', 'Совпало') : (c.required ? P('Did not pass', 'Не совпало') : P('Optional', 'Необязательно')), t)}</li>`; }).join('')}</ul>`) : '') : '');
     }
     const inv = d.invoices.find(x => x.number === key);
     if (!inv) return null;
     const pay = d.payments.find(x => x.id === inv.payment_id), sp = d.specs.find(x => x.id === inv.spec_id);
     return itemHead(P('Invoice ', 'Счёт ') + inv.number, { st: invStatus(inv.status), tone: inv.status === 'PAID' ? 'ok' : 'wait' }, (pay ? movesFor('payments/' + pay.ref) : '') + docBtn('inv', inv.id, P('Open invoice', 'Открыть счёт')), tile('invoice')) +
       pairs([
+        ['#', P('Invoice', 'Счёт')],
         [P('Amount', 'Сумма'), money(inv.amount, inv.currency)],
         [P('For', 'Назначение'), P(pay ? pay.purpose_en : '', UI.clean(inv.purpose_ru))],
         [P('Date', 'Дата'), date(inv.date)],
         [P('Due by', 'Срок'), date(inv.due)],
         pay && [P('Payment', 'Платёж'), navLink('payments/' + pay.ref, pay.ref), true],
         sp && [P('Specification', 'Спецификация'), navLink('contract/' + specKey(sp), P('Specification No. ', 'Спецификация №') + sp.number), true],
+        ['#', P('Parties', 'Стороны')],
         [P('Supplier', 'Поставщик'), cname(d.parties.supplier_id)],
         [P('Buyer', 'Покупатель'), cname(d.parties.buyer_id)]
       ]);
@@ -1226,22 +1247,25 @@
     const sp = d.specs.find(x => x.id === c.spec_id);
     return itemHead(c.number, { st: UI.status('cmr', c.status), tone: movesFor('delivery/' + key) ? 'act' : toneOf(c.status) }, movesFor('delivery/' + key) + docBtn('cmr', c.id, P('Open CMR', 'Открыть CMR')), tile('truck')) +
       pairs([
+        ['#', P('Shipment', 'Отгрузка')],
         [P('Date', 'Дата'), date(c.date)],
+        [P('Truck', 'Машина'), c.vehicle],
+        [P('Received', 'Получено'), c.signed_consignee_at ? when(c.signed_consignee_at) : ''],
+        ['#', P('Route', 'Маршрут')],
         [P('Sender', 'Отправитель'), n(c.sender.name)],
         [P('Consignee', 'Получатель'), n(c.consignee.name)],
         [P('Loading place', 'Место погрузки'), n(c.place_loading)],
         [P('Delivery place', 'Место доставки'), n(c.place_delivery)],
-        [P('Truck', 'Машина'), c.vehicle],
+        ['#', P('Cargo', 'Груз')], 
         [P('Goods', 'Товары'), lines(c.goods.map(g => `${n(g.name)}, ${num(g.qty)} ${n(g.unit)}`)), true],
         [P('Gross weight', 'Вес брутто'), c.gross_weight ? num(c.gross_weight) + ' ' + n('кг') : ''],
         ['Incoterms', c.incoterms],
-        sp && [P('Specification', 'Спецификация'), navLink('contract/' + specKey(sp), P('Specification No. ', 'Спецификация №') + sp.number), true],
-        [P('Received', 'Получено'), c.signed_consignee_at ? when(c.signed_consignee_at) : '']
+        sp && [P('Specification', 'Спецификация'), navLink('contract/' + specKey(sp), P('Specification No. ', 'Спецификация №') + sp.number), true]
       ]);
   }
 
   /* ---------- Timeline ---------- */
-  const timelineList = () => secHead(secTitle('timeline')) + eventRows(MARKET.timeline(W).slice().reverse());
+  const timelineList = () => `<div class="topline">${UI.backHtml()}</div>` + secHead(secTitle('timeline')) + eventRows(MARKET.timeline(W).slice().reverse());
 
   /* ---------- Companies and the catalog ---------- */
   function companiesList(){
@@ -1270,14 +1294,17 @@
         (x.id === acting && sup ? `<button type="button" class="btn btn-secondary" data-start="product">${esc(P('Add a product', 'Добавить товар'))}</button>` : '');
       return itemHead(n(x.name), UI.status('role', x.role) + (x.id === acting ? P(', your company.', ', ваша компания.') : '.'), acts, avatar(x.id)) +
         pairs([
+          ['#', P('Company', 'Компания')],
           [P('Country', 'Страна'), n(x.country)], [P('City', 'Город'), n(x.city || '')], [P('Registration number', 'Рег. номер'), n(x.reg)],
           close && [P('Address', 'Адрес'), n(x.address || '')], close && [P('Representative', 'Представитель'), n(x.rep || '')], close && [P('Email', 'E-mail'), x.email || ''],
+          close && ['#', P('Bank details', 'Реквизиты')],
           close && [P('Bank', 'Банк'), n(x.bank || '')], close && ['IBAN', x.iban || ''], close && ['SWIFT', x.swift || ''],
+          sup && ['#', P('Trade', 'Торговля')],
           sup && [P('Usually ships in', 'Обычно отгружает за'), days(x.lead_time_days)],
           sup && [P('Certificates', 'Сертификаты'), lines((x.certs || []).map(cc => UI.comp(cc))) || esc(P('None listed', 'Не указаны')), true],
           sup && [P('Exports to', 'Экспортирует в'), (x.export_to || []).map(k => RULES.routes[k] ? P(RULES.routes[k].name_en, RULES.routes[k].name_ru) : k).join(', ') || P('None listed', 'Не указано')]
         ]) +
-        (prods.length ? h2(P('Products', 'Товары')) + openRows(prods.map(p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: productLine(p), e1: `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}` }))) : '');
+        (prods.length ? panel(P('Products', 'Товары'), openRows(prods.map(p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: productLine(p), e1: `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}` })))) : '');
     }
     const p = W.catalog.find(y => y.sku === key);
     if (!p) return null;
@@ -1285,11 +1312,13 @@
     const canAsk = c && c.role === 'buyer' && !DL() && !W.rfqs.some(r => r.buyer_id === acting && ['DRAFT', 'SENT'].includes(r.status));
     return itemHead(n(p.name), `${short(p.supplier_id)}, ${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}.`, canAsk ? `<button type="button" class="btn" data-start="rfq" data-add="${esc(p.id)}">${esc(P('Request this product', 'Запросить этот товар'))}</button>` : '', tile(prodIc(p))) +
       pairs([
+        ['#', P('Product', 'Товар')],
         [P('Supplier', 'Поставщик'), navLink('companies/' + p.supplier_id, cname(p.supplier_id)), true],
         [P('Description', 'Описание'), n(p.description || '')],
         [P('HS code', 'Код ТН ВЭД'), p.hs],
         [P('Price', 'Цена'), `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}`],
         [P('Minimum order', 'Минимальная партия'), `${num(p.moq)} ${n(p.unit)}`],
+        ['#', P('Details', 'Подробности')],
         [P('Packaging', 'Упаковка'), n(p.packaging || '')],
         [P('Shelf life', 'Срок годности'), p.shelf_life_months ? P(`${p.shelf_life_months} months`, `${p.shelf_life_months} мес.`) : ''],
         [P('Standard', 'Стандарт'), n(p.standard || '')],
@@ -1302,19 +1331,20 @@
   function bankBlock(){
     const d = DL(), link = (W.bank_links || {})[acting], role = myRole();
     const supLink = (W.bank_links || {})[d.parties.supplier_id];
-    if (role !== 'supplier') return h2(P('Bank statement', 'Выписка банка')) + `<p class="small">${esc(supLink ? P(`Your transfer is matched by itself once it reaches the supplier's account ${supLink.iban}.`, `Ваш перевод засчитается сам, когда поступит на счёт поставщика ${supLink.iban}.`) : P('The supplier confirms payments by hand for now.', 'Поставщик пока подтверждает поступления вручную.'))}</p>`;
-    if (!link) return h2(P('Bank statement', 'Выписка банка')) + `<p class="small" style="margin:0 0 16px">${esc(P('Connect the statement and payments are confirmed from it, not by hand. TWH can only read it.', 'Подключите выписку, и оплаты будут подтверждаться по ней, а не вручную. TWH может только читать.'))}</p><div class="acts"><button type="button" class="btn btn-secondary" data-start="bank">${esc(P('Connect bank statement', 'Подключить выписку'))}</button></div>`;
+    const bankHead = (tone, text, side) => `<section class="panel bankp"><div class="bank-h">${tile('bank', tone)}<div class="main"><h2 class="h2 ptitle">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(text)}</p></div>${side || ''}</div>`;
+    if (role !== 'supplier') return bankHead(supLink ? 'ok' : '', supLink ? P(`Your transfer is matched by itself once it reaches the supplier's account ${supLink.iban}.`, `Ваш перевод засчитается сам, когда поступит на счёт поставщика ${supLink.iban}.`) : P('The supplier confirms payments by hand for now.', 'Поставщик пока подтверждает поступления вручную.')) + '</section>';
+    if (!link) return bankHead('', P('Connect it and payments are confirmed from the statement, not by hand. TWH can only read it.', 'Подключите выписку, и оплаты будут подтверждаться по ней, а не вручную. TWH может только читать.'), `<button type="button" class="btn btn-secondary" data-start="bank">${esc(P('Connect bank', 'Подключить выписку'))}</button>`) + '</section>';
     const st = (W.bank_statements || {})[acting];
-    const stmt = st ? `<p class="small" style="margin:0 0 12px">${esc(P(`Last checked ${when(st.fetched_at)}, ${st.txns.length} operations.`, `Последний запрос: ${when(st.fetched_at)}, операций: ${st.txns.length}.`))}</p>${statementRows(st)}` : '';
-    return `<h2 class="h2">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small" style="margin:-4px 0 12px">${esc(`${BANK.BANKS[link.bank].short}, ${link.iban}, ${link.mode === 'sandbox' ? P('sandbox data', 'песочница') : P('live', 'рабочий режим')}`)}</p>${stmt}
-      <div class="below left"><button type="button" class="textlink" id="bk_disconnect">${esc(P('Disconnect bank', 'Отключить выписку'))}</button></div>`;
+    const meta = `${BANK.BANKS[link.bank].short}, ${link.iban}, ${link.mode === 'sandbox' ? P('sandbox data', 'песочница') : P('live', 'рабочий режим')}` + (st ? P(`. Last checked ${when(st.fetched_at)}.`, `. Последний запрос: ${when(st.fetched_at)}.`) : '');
+    return `<section class="panel bankp"><div class="bank-h">${tile('bank', 'ok')}<div class="main"><h2 class="h2 ptitle">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(meta)}</p></div><button type="button" class="textlink" id="bk_disconnect">${esc(P('Disconnect', 'Отключить'))}</button></div>${st ? statementRows(st) : ''}</section>`;
   }
   function statementRows(st){
     const byRef = {};
     DL().payments.forEach(p => { if (p.bank_match) byRef[p.bank_match.reference] = p; });
-    return `<ul class="rows">${st.txns.map(t => { const p = byRef[t.reference];
+    return `<ul class="rows open stmt">${st.txns.map(t => { const p = byRef[t.reference];
       const res = t.direction === 'DEBIT' ? P('outgoing, ignored', 'списание, не учитывается') : (p ? P('matched to ', 'засчитано в ') + p.ref : P('not part of this deal', 'не относится к сделке'));
-      return `<li><div class="main"><div class="t1 light">${esc(money(t.amount, t.currency))}, ${esc(n(t.counterparty.name))}</div><div class="t2">${esc(date(t.date) + ', ' + res)}</div></div></li>`; }).join('')}</ul>`;
+      const tone = p && t.direction !== 'DEBIT' ? 'ok' : 'off';
+      return `<li><div class="rowlink static">${tile(t.direction === 'DEBIT' ? 'outflow' : 'inflow')}<span class="main"><span class="t1">${esc(n(t.counterparty.name))}</span><span class="t2">${pill(res.charAt(0).toUpperCase() + res.slice(1), tone)}</span></span><span class="end"><span class="e1">${esc((t.direction === 'DEBIT' ? '\u2212' : '') + money(t.amount, t.currency))}</span><span class="e2">${esc(date(t.date))}</span></span></div></li>`; }).join('')}</ul>`;
   }
   function resultHtml(){
     const r = ui.result || {};

@@ -172,7 +172,11 @@ body.wide .top-in{max-width:1200px}
 .rows .t2{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.4}
 .rows .end{flex:none;text-align:right;font-variant-numeric:tabular-nums}
 .rows.links>li{padding:0}
-.rows.links button{all:unset;box-sizing:border-box;display:block;width:100%;padding:16px 0;cursor:pointer}
+.rows.links button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:16px 0;cursor:pointer}
+.rows.links button>.t1{flex:1;min-width:0}
+.rows.links button>.work{order:2;color:var(--muted);animation:paneFade 200ms var(--ease)}
+.rows.links button.busy{cursor:progress}
+.rows.links button.busy>.t1{color:var(--muted)}
 .rows.links button:hover .t1{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hairline)}
 .rows.links button:focus-visible{outline:2px solid var(--info-border);outline-offset:2px;border-radius:var(--r-sm)}
 .rows .pick{display:flex;gap:14px;align-items:flex-start;width:100%;cursor:pointer}
@@ -330,14 +334,15 @@ body.deal .modal-box{margin-right:max(0px,calc((100vw - 1280px) / 2))}
   .hnav-btn .i-x{display:none}
   .hnav.open .hnav-btn .i-x{display:block}
   .hnav.open .hnav-btn .i-menu{display:none}
-  .hnav-list{position:absolute;left:0;right:0;top:100%;z-index:35;flex-direction:column;align-items:stretch;gap:0;margin-top:1px;padding:6px 0;
-    background:var(--canvas);border:1px solid var(--hairline);border-radius:var(--r-lg);
-    opacity:0;visibility:hidden;transform:translateY(-6px);pointer-events:none;
-    transition:opacity 220ms var(--ease),transform 280ms var(--ease),visibility 0s linear 280ms}
-  .hnav.open .hnav-list{opacity:1;visibility:visible;transform:none;pointer-events:auto;transition:opacity 220ms var(--ease),transform 280ms var(--ease),visibility 0s}
-  body.deal .hnav .hnav-list a{height:48px;padding:0 20px;text-decoration:none;border-radius:0}
+  .hnav-list{position:absolute;left:-20px;right:-20px;top:calc(100% + 1px);z-index:35;flex-direction:column;align-items:stretch;gap:2px;padding:8px 12px 12px;
+    background:var(--canvas);border-bottom:1px solid var(--hairline);border-radius:0 0 var(--r-lg) var(--r-lg);
+    opacity:0;visibility:hidden;transform:translateY(-4px);pointer-events:none;
+    transition:opacity 200ms var(--ease),transform 260ms var(--ease),visibility 0s linear 260ms}
+  .hnav.open .hnav-list{opacity:1;visibility:visible;transform:none;pointer-events:auto;transition:opacity 200ms var(--ease),transform 260ms var(--ease),visibility 0s}
+  body.deal .hnav .hnav-list a{height:48px;padding:0 12px;text-decoration:none;border-radius:var(--r-md);transition:background 140ms,color 140ms}
   body.deal .hnav .hnav-list a.on{background:var(--surface-soft);color:var(--ink);font-weight:600}
-  body.deal .hnav .hnav-list a:hover{background:var(--surface-soft)}
+  body.deal .hnav .hnav-list a:hover{background:var(--surface-soft);color:var(--ink)}
+  body.deal .hnav .hnav-list a.dim:hover{color:var(--muted)}
 }
 body.deal .dock-in{max-width:760px}
 
@@ -368,16 +373,33 @@ body.deal .dock-in{max-width:760px}
 .now.move .rows>li{border-color:rgba(24,29,38,.12)}
 .now.move .rows>li:last-child{border-bottom:0}
 .now.move .rows>li:first-child{padding-top:10px}
-.now+.head-sm{margin-top:40px}
 
-/* the deal figures: plain labels and large numbers between hairlines */
-.figs{overflow:hidden;margin:0 0 8px;border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline)}
-.figs-in{display:flex;flex-wrap:wrap;margin-left:-25px}
-.fig{flex:1 1 180px;min-width:0;padding:18px 24px 20px;border-left:1px solid var(--hairline)}
-.fig .k{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-bottom:8px}
-.fig .v{display:block;color:var(--ink);overflow-wrap:anywhere}
-.fig .num{font:400 28px/1.2 var(--font);letter-spacing:-.2px;font-variant-numeric:tabular-nums}
-.fig .cur{font-size:14px;color:var(--muted);white-space:nowrap}
+/* under the status: the figures as a short list of facts, beside the recent activity on a wide screen */
+.home-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:0 64px;align-items:start;margin-top:40px}
+.home-grid.one{grid-template-columns:minmax(0,1fr)}
+.home-grid .home-figs{grid-column:2;grid-row:1}
+.home-grid.one .home-figs{grid-column:1;max-width:560px}
+.home-grid .home-act{grid-column:1;grid-row:1}
+.home-grid .head-sm{margin-top:0}
+.home-figs .h2{margin:0 0 12px}
+.figs{margin:0 0 24px;border-top:1px solid var(--hairline)}
+.fig{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--hairline)}
+.fig .k{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;line-height:1.4;color:var(--muted)}
+.fig .v{margin:0;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fig .num{font:500 16px/1.4 var(--font)}
+.fig .cur{font-size:13px;color:var(--muted);white-space:nowrap}
+.sw{flex:none;width:8px;height:8px;border-radius:2px;background:var(--ink)}
+.sw.due{background:var(--border-strong)}
+/* contract value as one thin bar: paid first, then awaiting */
+.mbar{display:flex;height:8px;border-radius:4px;background:var(--surface-strong);overflow:hidden;margin:4px 0 16px}
+.mbar i{display:block;height:100%;transition:width 600ms var(--ease)}
+.mbar .paid{background:var(--ink)}
+.mbar .due{background:var(--border-strong)}
+@media (max-width:900px){
+  .home-grid{grid-template-columns:minmax(0,1fr)}
+  .home-grid .home-figs,.home-grid .home-act{grid-column:1;grid-row:auto}
+  .home-grid .home-act{margin-top:24px}
+}
 
 /* rows that open an item: the whole row is the link */
 .rows.open>li{display:block;padding:0}
@@ -408,7 +430,7 @@ body.deal .dock-in{max-width:760px}
   body.deal .top.has-nav .top-in{padding-bottom:0}
   body.deal .top-in>.nav,body.deal .top-in>.acct,body.deal .top-in>.seg,body.deal .top-in>.round{margin-left:8px}
   body.deal .hnav{margin:4px -16px 0;padding:0 16px;gap:20px}
-  .hnav-list{left:10px;right:10px}
+  .hnav-list{left:0;right:0;padding:8px 8px 12px}
   .head>.acts{margin-bottom:20px}
   .acts .btn{flex:1 1 auto}
   .rows.moves>li{gap:14px}
@@ -417,9 +439,7 @@ body.deal .dock-in{max-width:760px}
   .now{padding:20px 20px 22px}
   .now.move{padding-bottom:4px}
   .now>.q:not(.lbl){font-size:24px}
-  .now+.head-sm{margin-top:32px}
-  .fig{flex-basis:50%;padding:14px 16px 16px 24px}
-  .fig .num{font-size:22px}
+  .home-grid{margin-top:32px}
   .rowlink{gap:12px}
   .rowlink .end{max-width:42%}
   .fact{grid-template-columns:minmax(0,1fr)}

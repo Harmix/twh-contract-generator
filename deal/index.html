@@ -387,7 +387,7 @@
     }
     const figs = figures();
     const ev = myEvents().slice(-4).reverse();
-    const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Your offers', 'Ваши предложения');
+    const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Requests and offers', 'Запросы и предложения');
     return top + (figs.length ? `<div class="head head-sm"><h2 class="h2">${esc(figHead)}</h2></div><div class="figs" role="list" aria-label="${esc(figHead)}"><div class="figs-in">${figs.map(f => `<div class="fig" role="listitem"><span class="k">${esc(f.k)}</span><span class="v">${f.v}</span></div>`).join('')}</div></div>` : '') +
       (ev.length ? `<div class="head head-sm"><h2 class="h2">${esc(P('Recent activity', 'Последние события'))}</h2><a class="textlink" href="#timeline" data-nav="timeline">${esc(P('Full timeline', 'Вся хронология'))}</a></div>${eventRows(ev)}` : '');
   }

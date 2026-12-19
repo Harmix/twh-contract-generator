@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=12">
+<link rel="stylesheet" href="../ui.css?v=13">
 </head>
 <body class="deal">
 
@@ -247,6 +247,12 @@
     if (e.target.closest && e.target.closest('.hnav-btn')) { secMenu(); return; }
     if (!(e.target.closest && e.target.closest('#dnav'))) secMenu(false);
   });
+
+  /* panels open just under the header, whatever its height (one row on a wide screen, two on a phone) */
+  const topEl = document.querySelector('.top');
+  const setTopH = () => document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px');
+  setTopH();
+  if (window.ResizeObserver) new ResizeObserver(setTopH).observe(topEl);
 
   /* ---------- documents in the sheet ---------- */
   function openDoc(title, blocks, filename){
@@ -1656,12 +1662,13 @@
     toOtherShort: ['Generator', 'Генератор'],
     introTitle: ['One deal, one step at a time', 'Одна сделка, шаг за шагом'],
     introLive: [
-      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. Each browser tab is signed in as one company. Home shows what waits on it and the deal figures, and the menu at the top opens every part of the deal.</p><p>Open another tab and sign in as the other side to watch both at once. The demo companies need no password. The company data is made up and the bank data is sandbox data. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
-      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Каждая вкладка браузера входит от имени одной компании. Главная показывает, что ждёт от неё, и цифры сделки, а меню вверху открывает любую часть сделки.</p><p>Откройте ещё одну вкладку и войдите за другую сторону, чтобы видеть обе сразу. Демо-компаниям пароль не нужен. Данные компаний выдуманы, банковские данные из песочницы. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>'
+      '<p>One deal between a food producer in Kazakhstan and a buyer in Uzbekistan, from the request to delivery.</p><p>Each browser tab is one company. Open a second tab as the other side to watch both. Demo companies need no password, and all data is made up.</p>',
+      '<p>Одна сделка между производителем из Казахстана и покупателем из Узбекистана, от запроса до доставки.</p><p>Каждая вкладка браузера это одна компания. Откройте вторую вкладку за другую сторону, чтобы видеть обе. Демо-компаниям не нужен пароль, все данные вымышлены.</p>'
     ],
     introText: [
-      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. Home shows what waits on the company you act as and the deal figures, the menu at the top opens every part of the deal, and the Acting as menu switches between companies.</p><p>The companies and bank data are made up, and everything stays in this browser. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
-      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Главная показывает, что ждёт от компании, от имени которой вы действуете, и цифры сделки, меню вверху открывает любую часть сделки, а меню «Вы действуете как» переключает компании.</p><p>Компании и банковские данные вымышленные, всё хранится в этом браузере. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>']
+      '<p>One deal between a food producer in Kazakhstan and a buyer in Uzbekistan, from the request to delivery.</p><p>Switch companies in the header to see each side. All data is made up and stays in this browser.</p>',
+      '<p>Одна сделка между производителем из Казахстана и покупателем из Узбекистана, от запроса до доставки.</p><p>Переключайте компании в шапке, чтобы увидеть каждую сторону. Все данные вымышлены и хранятся в этом браузере.</p>'
+    ]
   });
   function texts(){
     document.title = P('TWH deal room', 'TWH, комната сделки');

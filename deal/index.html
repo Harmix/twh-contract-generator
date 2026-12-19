@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=16">
+<link rel="stylesheet" href="../ui.css?v=17">
 </head>
 <body class="deal">
 
@@ -415,7 +415,7 @@
       at = r && r.status === 'SENT' ? 1 : 0;
     }
     const names = [[P('Request', 'Запрос'), 'request'], [P('Offers', 'Предложения'), 'offer'], [P('Contract', 'Договор'), 'contract'], [P('Payment', 'Оплата'), 'payment'], [P('Delivery', 'Доставка'), 'truck']];
-    return `<ol class="stages" aria-label="${esc(P('Deal stages', 'Этапы сделки'))}">${names.map(([t, k], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}><span class="st-ic">${icon(i < at ? 'check' : k)}</span><span class="st-t">${esc(t)}</span></li>`).join('')}</ol>`;
+    return `<ol class="stages" aria-label="${esc(P('Deal stages', 'Этапы сделки'))}">${names.map(([t, k], i) => `<li class="${i < at ? 'done' : i === at ? 'cur' : ''}"${i === at ? ' aria-current="step"' : ''}><span class="st-ic">${icon(i < at ? 'check' : k)}</span><span class="st-t">${esc(t)}</span></li>`).join('')}</ol>`;
   }
   /* Once there is a deal: one thin bar of the contract value, paid and matched first, then awaiting payment. */
   function moneyBar(){

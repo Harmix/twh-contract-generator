@@ -1,14 +1,15 @@
 # TradingWays Hub (TWH)
 
-> A free browser demo of B2B food trade between producers in Kazakhstan and buyers in Uzbekistan. A contract generator turns short answers into a supply contract in Russian with English text (DOCX or PDF), and a deal room walks one deal from a request for quotation through supplier matching, contract approval, invoices, a bank statement check in the format of Alatau City Bank's Business API (generated sandbox data) and CMR delivery. In the deal room each browser tab signs in as one company (a demo company in one click, or an account you create), and tabs update each other live, so the buyer and the supplier can be shown side by side.
+> A free browser demo of B2B food trade between producers in Kazakhstan and buyers in Uzbekistan. A contract generator turns seven short sections, which it can prefill from past contracts and invoices you upload, into a supply contract in Russian with English text (DOCX or PDF), and a deal room walks one deal from a request for quotation through supplier matching, contract approval, invoices, a bank statement check in the format of Alatau City Bank's Business API (generated sandbox data) and CMR delivery. In the deal room each browser tab signs in as one company (a demo company in one click, or an account you create), and tabs update each other live, so the buyer and the supplier can be shown side by side.
 
 - Contract terms come from rules in the code: the route, the Incoterms 2020 term, the transport and the goods category pick the shipping documents, governing law, arbitration, customs and insurance clauses
 - Supplier matching scores each supplier out of 100 on six factors: range, certificates, lead time, catalog price, minimum order and route experience
 - Payments are matched to invoices by account, currency, amount, payer and date; TWH does not hold or move money
+- Upload past contracts or invoices (DOCX or TXT) and the forms fill in what is found: company names, BIN or TIN, bank details, HS code, quantity, price and delivery terms. Files are read in the browser and never uploaded
 - Interface in English and Russian; the contract is in Russian with an English translation under each clause
 - Plain HTML and JavaScript, no build step, deployed on Vercel
 
 ## Docs
-- [Contract generator](https://twh-contract-generator.vercel.app/): a supply contract in a few short steps, download as DOCX
-- [Deal room](https://twh-contract-generator.vercel.app/deal/): one whole deal, one step at a time, signed in as the buyer or a supplier
+- [Contract generator](https://twh-contract-generator.vercel.app/): seven sections with a live contract preview beside them, download as DOCX
+- [Deal room](https://twh-contract-generator.vercel.app/deal/): your next step on top and the whole deal in tabs below it, signed in as the buyer or a supplier
 - [README](https://github.com/Harmix/twh-contract-generator#readme): what it does, how the rules and engines work, how to run the tests

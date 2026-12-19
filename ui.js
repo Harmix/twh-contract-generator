@@ -39,7 +39,15 @@ const DICT = {
   docx: ['Download DOCX', 'Скачать DOCX'],
   docxFail: ['Could not build the DOCX file: {e}', 'Не удалось собрать DOCX: {e}'],
   noZip: ['jszip.min.js is missing next to the page.', 'Рядом со страницей нет jszip.min.js.'],
-  langSwitch: ['Language', 'Язык']
+  langSwitch: ['Language', 'Язык'],
+  dropTitle: ['Upload past contracts or invoices and we will fill in what we find', 'Загрузите прошлые договоры или счета, и мы заполним всё, что найдём'],
+  dropNote: ['DOCX or TXT. Files stay in your browser.', 'DOCX или TXT. Файлы остаются в вашем браузере.'],
+  fromFile: ['From your file', 'Из вашего файла'],
+  filled: ['Filled {n} fields from your file', 'Из файла заполнено полей: {n}'],
+  filledOne: ['Filled 1 field from your file', 'Из файла заполнено полей: 1'],
+  filledNone: ['Nothing new to fill from this file', 'В файле не нашлось ничего нового для заполнения'],
+  pdfSoon: ['PDF reading is coming. Try a DOCX for now.', 'Чтение PDF скоро появится. Пока попробуйте DOCX.'],
+  badFile: ['Use a DOCX or TXT file', 'Подойдёт файл DOCX или TXT']
 };
 const add = obj => Object.assign(DICT, obj);
 function t(key, vars) {
@@ -353,6 +361,9 @@ function focusFirst(root, force) {
 const shown = el => { for (let x = el; x; x = x.parentElement) if (x.hidden || (x.style && x.style.display === 'none')) return false; return true; };
 const fields = root => [...root.querySelectorAll('input:not([type=checkbox]):not([type=radio]),select,textarea')].filter(x => !x.disabled && shown(x));
 
+/* ---------- Back: a quiet link at the top left of a step, above its heading ---------- */
+const backHtml = () => `<button type="button" class="back" data-go="back"><svg width="9" height="15" viewBox="0 0 9 15" aria-hidden="true"><path d="M7.5 1.5L1.5 7.5l6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>${esc(t('back'))}</span></button>`;
+
 /* ---------- toast ---------- */
 function toast(msg, bad) {
   const el = document.getElementById('toast');
@@ -409,7 +420,7 @@ function blocksHtml(blocks, showEn) {
 window.UI = {
   get lang() { return lang; }, setLang, onLang: fn => listeners.push(fn),
   t, add, pick, esc, clean, n, tr, status, comp, preset, docName,
-  header, modal, sheet, swap, focusFirst, fields, shown, toast, twice, busy, blocksHtml, store,
+  header, modal, sheet, swap, focusFirst, backHtml, fields, shown, toast, twice, busy, blocksHtml, store,
   reduced, finePointer
 };
 })();

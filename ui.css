@@ -651,3 +651,7 @@ details.pmore>:not(summary){padding:12px 0 16px}
 .bankp:not(:has(.rows)) .bank-h{border-bottom:0}
 @media (max-width:520px){ .bank-h{flex-wrap:wrap} .bank-h .btn{flex:1 1 100%} }
 @media (max-width:520px){ .bank-h .textlink{order:3;flex:1 1 100%;text-align:left;padding-left:58px} }
+
+.rows.links button>.lead{flex:none}
+.rows.links button>.chev{order:3;flex:none;width:18px;height:18px;color:var(--border-strong);transition:transform 160ms var(--ease),color 160ms}
+.rows.links button:hover>.chev{color:var(--ink);transform:translateX(2px)}

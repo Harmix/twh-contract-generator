@@ -290,7 +290,7 @@ body.deal .modal-box{margin-right:max(0px,calc((100vw - 1280px) / 2))}
   text-decoration:underline;text-decoration-color:transparent;text-decoration-thickness:2px;text-underline-offset:8px;
   transition:color 140ms,text-decoration-color 180ms}
 .hnav a:hover{color:var(--ink);text-decoration-color:var(--hairline)}
-.hnav a.empty{color:var(--border-strong)}
+.hnav a.dim{color:var(--border-strong)}
 .hnav a.on{color:var(--ink);text-decoration-color:var(--ink)}
 .hnav a:focus-visible{outline:2px solid var(--info-border);outline-offset:2px;border-radius:var(--r-xs)}
 /* one row when there is room: wordmark, menu, then the right side with a short generator link */

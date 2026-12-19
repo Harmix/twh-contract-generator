@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=11">
+<link rel="stylesheet" href="../ui.css?v=12">
 </head>
 <body class="deal">
 
@@ -386,10 +386,21 @@
       top = `<section class="now${done ? ' done' : ''}"><span class="lbl">${esc(st.lbl)}</span><h1 class="q">${esc(st.h)}</h1>${st.sub ? `<p class="sub">${esc(st.sub)}</p>` : ''}${btn ? `<div class="acts">${btn}</div>` : ''}</section>`;
     }
     const figs = figures();
-    const ev = myEvents().slice(-4).reverse();
+    const ev = myEvents().slice(-5).reverse();
     const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Requests and offers', 'Запросы и предложения');
-    return top + (figs.length ? `<div class="head head-sm"><h2 class="h2">${esc(figHead)}</h2></div><div class="figs" role="list" aria-label="${esc(figHead)}"><div class="figs-in">${figs.map(f => `<div class="fig" role="listitem"><span class="k">${esc(f.k)}</span><span class="v">${f.v}</span></div>`).join('')}</div></div>` : '') +
-      (ev.length ? `<div class="head head-sm"><h2 class="h2">${esc(P('Recent activity', 'Последние события'))}</h2><a class="textlink" href="#timeline" data-nav="timeline">${esc(P('Full timeline', 'Вся хронология'))}</a></div>${eventRows(ev)}` : '');
+    // Under the status: the figures as a short list of facts beside the recent activity (stacked on a phone).
+    const figsHtml = figs.length ? `<section class="home-figs"><h2 class="h2">${esc(figHead)}</h2>${moneyBar()}<dl class="figs" aria-label="${esc(figHead)}">${figs.map(f => `<div class="fig"><dt class="k">${f.sw ? `<i class="sw ${f.sw}" aria-hidden="true"></i>` : ''}${esc(f.k)}</dt><dd class="v">${f.v}</dd></div>`).join('')}</dl></section>` : '';
+    const evHtml = ev.length ? `<section class="home-act"><div class="head head-sm"><h2 class="h2">${esc(P('Recent activity', 'Последние события'))}</h2><a class="textlink" href="#timeline" data-nav="timeline">${esc(P('Full timeline', 'Вся хронология'))}</a></div>${eventRows(ev)}</section>` : '';
+    return top + (figsHtml || evHtml ? `<div class="home-grid${figsHtml && evHtml ? '' : ' one'}">${figsHtml}${evHtml}</div>` : '');
+  }
+  /* Once there is a deal: one thin bar of the contract value, paid and matched first, then awaiting payment. */
+  function moneyBar(){
+    const d = DL();
+    if (!d || !myRole()) return '';
+    const s = DEAL.summary(d), lim = Number(s.limit) || 0;
+    if (!lim) return '';
+    const pct = v => Math.max(0, Math.min(100, (Number(v) || 0) / lim * 100)).toFixed(2);
+    return `<div class="mbar" role="img" aria-label="${esc(P(`${money(s.paid, d.deal.currency)} paid and matched, ${money(s.awaiting, d.deal.currency)} awaiting payment, of ${money(lim, d.deal.currency)}`, `Оплачено и сверено ${money(s.paid, d.deal.currency)}, ожидает оплаты ${money(s.awaiting, d.deal.currency)}, из ${money(lim, d.deal.currency)}`))}"><i class="paid" style="width:${pct(s.paid)}%"></i><i class="due" style="width:${pct(s.awaiting)}%"></i></div>`;
   }
   /* Money for the figures row: the number large, the currency small beside it. */
   const bigMoney = (v, c) => `<span class="num">${esc((Number(v) || 0).toLocaleString(P('en-US', 'ru-RU'), { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</span> <span class="cur">${esc(c || '')}</span>`;
@@ -401,9 +412,9 @@
     if (!c) return [];
     if (d && myRole()) {
       const s = DEAL.summary(d), cur = d.deal.currency;
-      const f = [[P('Contract value', 'Сумма договора'), s.limit], [P('Contracted', 'Законтрактовано'), s.used], [P('Paid and matched', 'Оплачено и сверено'), s.paid], [P('Awaiting payment', 'Ожидает оплаты'), s.awaiting]];
+      const f = [[P('Contract value', 'Сумма договора'), s.limit], [P('Contracted', 'Законтрактовано'), s.used], [P('Paid and matched', 'Оплачено и сверено'), s.paid, 'paid'], [P('Awaiting payment', 'Ожидает оплаты'), s.awaiting, 'due']];
       if (d.deal.payment_preset === 'escrow' || Number(s.escrow)) f.push([P('In escrow', 'На эскроу'), s.escrow]);
-      return f.map(([k, v]) => ({ k, v: bigMoney(v, cur) }));
+      return f.map(([k, v, sw]) => ({ k, v: bigMoney(v, cur), sw }));
     }
     if (d) return [];
     if (c.role === 'buyer') {

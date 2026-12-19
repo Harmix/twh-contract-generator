@@ -279,6 +279,116 @@ body.has-dock .toast{bottom:150px}
 .doc hr.pb{border:0;border-top:1px dashed #cfcdc8;margin:26px 0}
 .doc-wrap{border-top:1px solid var(--hairline);margin-top:32px;padding-top:24px}
 
+/* ---------- deal room: a wider page, the section menu in the header ---------- */
+body.deal .top-in{max-width:1280px;padding:12px 20px}
+body.deal .col{max-width:1120px}
+body.deal .col.flowing{max-width:760px}
+body.deal .col.narrow{max-width:460px}
+body.deal .modal-box{margin-right:max(0px,calc((100vw - 1280px) / 2))}
+.hnav{display:flex;align-items:center;gap:20px;min-width:0;margin-left:8px}
+.hnav a{flex:none;display:inline-flex;align-items:center;height:56px;font:500 16px/1.4 var(--font);color:var(--muted);white-space:nowrap;
+  text-decoration:underline;text-decoration-color:transparent;text-decoration-thickness:2px;text-underline-offset:8px;
+  transition:color 140ms,text-decoration-color 180ms}
+.hnav a:hover{color:var(--ink);text-decoration-color:var(--hairline)}
+.hnav a.empty{color:var(--border-strong)}
+.hnav a.on{color:var(--ink);text-decoration-color:var(--ink)}
+.hnav a:focus-visible{outline:2px solid var(--info-border);outline-offset:2px;border-radius:var(--r-xs)}
+/* one row when there is room: wordmark, menu, then the right side with a short generator link */
+@media (min-width:1361px){
+  body.deal .top-in{max-width:1320px}
+  body.deal .modal-box{margin-right:max(0px,calc((100vw - 1320px) / 2))}
+  body.deal .top.has-nav .mark span{display:none}
+  body.deal .top.has-nav .nav .l{display:none}
+  body.deal .top.has-nav .nav .s{display:inline}
+  body.deal .top.has-nav .nav{padding:0 16px}
+  body.deal .who{max-width:180px}
+  body.deal .hsel{max-width:200px}
+}
+/* below that the menu takes its own row under the bar, still in the header. A grid, not wrapping,
+   so the bar itself never breaks into two lines: the company name shrinks instead. */
+@media (max-width:1360px){
+  body.deal .top-in{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,auto) auto auto;gap:0}
+  body.deal .top.has-nav .top-in{padding-bottom:0}
+  body.deal .top-in>.mark{grid-area:1 / 1}
+  body.deal .top-in>.sp{grid-area:1 / 2}
+  body.deal .top-in>.nav{grid-area:1 / 3;margin-left:12px}
+  body.deal .top-in>.acct{grid-area:1 / 4;margin-left:12px;min-width:0}
+  body.deal .top-in>.seg{grid-area:1 / 5;margin-left:12px}
+  body.deal .top-in>.round{grid-area:1 / 6;margin-left:12px}
+  body.deal .hnav{grid-column:1 / -1;grid-row:2;margin:4px 0 0;height:52px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  body.deal .hnav::-webkit-scrollbar{display:none}
+  body.deal .hnav a{height:48px}
+}
+body.deal .dock-in{max-width:760px}
+
+/* section and home headings with their buttons on the right */
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.head .q{flex:1 1 auto;min-width:0}
+.head>.acts{margin:0 0 24px}
+.head-sm{align-items:baseline;margin-top:48px}
+.head-sm .h2{margin:0 0 12px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 32px}
+.acts .btn{min-width:0}
+.below.left{justify-content:flex-start;margin:-16px 0 28px}
+
+/* your move: clearly separated rows, each with its own button */
+.rows.moves>li{padding:20px 0;gap:24px}
+.rows.moves .t1{font-size:18px}
+.rows.moves .t2{font-size:14px;margin-top:6px}
+.rows.moves .end .btn{min-width:180px}
+
+/* the deal figures: plain labels and large numbers between hairlines */
+.figs{overflow:hidden;margin:40px 0 8px;border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline)}
+.figs-in{display:flex;flex-wrap:wrap;margin-left:-25px}
+.fig{flex:1 1 180px;min-width:0;padding:18px 24px 20px;border-left:1px solid var(--hairline)}
+.fig .k{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-bottom:8px}
+.fig .v{display:block;color:var(--ink);overflow-wrap:anywhere}
+.fig .num{font:400 28px/1.2 var(--font);letter-spacing:-.2px;font-variant-numeric:tabular-nums}
+.fig .cur{font-size:14px;color:var(--muted);white-space:nowrap}
+
+/* rows that open an item: the whole row is the link */
+.rows.open>li{display:block;padding:0}
+.rowlink{display:flex;align-items:center;gap:16px;width:100%;padding:16px 4px 16px 0;color:inherit;text-decoration:none;border-radius:var(--r-sm);transition:background 160ms}
+.rowlink .main{flex:1;min-width:0}
+.rowlink .t1,.rowlink .t2,.rowlink .e1,.rowlink .e2{display:block;overflow-wrap:anywhere}
+.rowlink .end{flex:none;max-width:45%;text-align:right;font-variant-numeric:tabular-nums}
+.rowlink .e1{font-size:16px;line-height:1.35;color:var(--ink)}
+.rowlink .e2{font-size:13px;line-height:1.4;color:var(--muted);margin-top:4px}
+.rowlink .chev{flex:none;color:var(--border-strong);transition:transform 160ms var(--ease),color 160ms}
+.rowlink:hover .t1{text-decoration:underline;text-decoration-color:var(--hairline);text-underline-offset:3px}
+.rowlink:hover .chev{color:var(--ink);transform:translateX(2px)}
+.rowlink:focus-visible{outline:2px solid var(--info-border);outline-offset:2px}
+.rows .t1.light{font-weight:400}
+
+/* an item's fields: label left, value right, a hairline between */
+.facts{margin:0 0 32px;border-top:1px solid var(--hairline)}
+.fact{display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:4px 24px;padding:12px 0;border-bottom:1px solid var(--hairline)}
+.fact dt{font-size:14px;line-height:1.4;color:var(--muted);padding-top:1px}
+.fact dd{margin:0;font-size:16px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.fact .ln{display:block}
+.fact .ln+.ln{margin-top:4px}
+.textlink.inl{font-size:16px;padding:0;color:var(--ink);text-decoration-color:var(--border-strong)}
+.facts+details.more{margin-top:-12px}
+
+@media (max-width:520px){
+  body.deal .top-in{padding:12px 16px}
+  body.deal .top.has-nav .top-in{padding-bottom:0}
+  body.deal .top-in>.nav,body.deal .top-in>.acct,body.deal .top-in>.seg,body.deal .top-in>.round{margin-left:8px}
+  body.deal .hnav{margin:4px -16px 0;padding:0 16px;gap:20px}
+  .head>.acts{margin-bottom:20px}
+  .acts .btn{flex:1 1 auto}
+  .rows.moves>li{gap:14px}
+  .rows.moves .end{width:100%}
+  .rows.moves .end .btn{width:100%;min-width:0}
+  .figs{margin-top:32px}
+  .fig{flex-basis:50%;padding:14px 16px 16px 24px}
+  .fig .num{font-size:22px}
+  .rowlink{gap:12px}
+  .rowlink .end{max-width:42%}
+  .fact{grid-template-columns:minmax(0,1fr)}
+  .head-sm{margin-top:40px}
+}
+
 @media (max-width:960px){
   .gen{grid-template-columns:minmax(0,1fr);gap:8px;padding-top:28px}
   .pv{position:static;max-height:none;overflow:visible;border-radius:var(--r-lg)}

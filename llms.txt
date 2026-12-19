@@ -11,5 +11,5 @@
 
 ## Docs
 - [Contract generator](https://twh-contract-generator.vercel.app/): seven sections with a live contract preview beside them, download as DOCX
-- [Deal room](https://twh-contract-generator.vercel.app/deal/): your next step on top and the whole deal in tabs below it, signed in as the buyer or a supplier
+- [Deal room](https://twh-contract-generator.vercel.app/deal/): what waits on you and the deal figures on the home screen, and a menu that lists requests, the contract, payments, delivery, the timeline and companies, each item one click away, signed in as the buyer or a supplier
 - [README](https://github.com/Harmix/twh-contract-generator#readme): what it does, how the rules and engines work, how to run the tests

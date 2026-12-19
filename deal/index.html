@@ -7,7 +7,7 @@
 <meta name="description" content="A guided demo of one B2B food deal between Kazakhstan and Uzbekistan: catalog, request for quotation, supplier matching, a bilingual contract, invoices, bank statement checks modeled on Alatau City Bank's Business API with sandbox data, and CMR delivery. Runs in your browser.">
 <link rel="canonical" href="https://twh-contract-generator.vercel.app/deal/">
 <meta property="og:title" content="TWH deal room">
-<meta property="og:description" content="One whole deal between a Kazakhstan supplier and an Uzbek buyer, one step at a time.">
+<meta property="og:description" content="One whole deal between a Kazakhstan supplier and an Uzbek buyer: your next step on top, the whole deal below.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://twh-contract-generator.vercel.app/deal/">
 <meta property="og:image" content="https://twh-contract-generator.vercel.app/social-preview.png">
@@ -18,17 +18,18 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TradingWays Hub","applicationCategory":"BusinessApplication","operatingSystem":"Web browser","url":"https://twh-contract-generator.vercel.app/deal/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/Harmix/twh-contract-generator","description":"A deal room demo for B2B food trade between Kazakhstan and Uzbekistan: catalog, request for quotation, scored supplier matching, offers, a Russian and English supply contract, specifications, invoices, payment checks against a bank statement in the format of Alatau City Bank's Business API with generated sandbox data, and CMR transport documents."}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What happens in the TWH deal room?","acceptedAnswer":{"@type":"Answer","text":"One whole deal between a buyer in Uzbekistan and suppliers in Kazakhstan. The buyer picks products and sends a request for quotation, the system scores the suppliers that carry those products, a supplier sends an offer, and accepting it creates the contract and the first specification without typing anything twice."}},{"@type":"Question","name":"How are suppliers matched?","acceptedAnswer":{"@type":"Answer","text":"Each supplier gets a score out of 100 from six factors: whether it carries every item, the certificates the buyer asked for, lead time against the delivery date, catalog price against the target price, minimum order, and experience on the route. The buyer sees why each supplier got its score."}},{"@type":"Question","name":"How does the bank check work?","acceptedAnswer":{"@type":"Answer","text":"The supplier connects a bank statement in the format of Alatau City Bank's Business API. In the demo the statement is generated sandbox data. Incoming transfers are matched to invoices by account, currency, amount, payer and date, and TWH never holds or moves money."}},{"@type":"Question","name":"Is the data real?","acceptedAnswer":{"@type":"Answer","text":"No. All demo data is made up. Each browser tab signs in as one demo company or an account you create, so two tabs can show the buyer and the supplier side by side. Without the server the demo runs only in your browser."}}]}</script>
-<script src="../jszip.min.js?v=6"></script>
-<script src="../rules.js?v=6"></script>
-<script src="../engine.js?v=6"></script>
-<script src="../docx.js?v=6"></script>
-<script src="../deal-engine.js?v=6"></script>
-<script src="../bank-alatau.js?v=7"></script>
-<script src="../rfq-engine.js?v=6"></script>
-<script src="../ui.js?v=9"></script>
-<script src="seed.js?v=1"></script>
-<script src="api.js?v=1"></script>
-<link rel="stylesheet" href="../ui.css?v=9">
+<script src="../jszip.min.js?v=7"></script>
+<script src="../rules.js?v=7"></script>
+<script src="../engine.js?v=7"></script>
+<script src="../docx.js?v=7"></script>
+<script src="../deal-engine.js?v=7"></script>
+<script src="../bank-alatau.js?v=8"></script>
+<script src="../rfq-engine.js?v=7"></script>
+<script src="../ui.js?v=10"></script>
+<script src="../prefill.js?v=1"></script>
+<script src="seed.js?v=2"></script>
+<script src="api.js?v=2"></script>
+<link rel="stylesheet" href="../ui.css?v=10">
 </head>
 <body>
 
@@ -43,7 +44,6 @@
 
 <main class="col">
   <div class="progress" id="prog" aria-hidden="true"><i id="bar"></i></div>
-  <div class="count" id="stepCount" aria-live="polite"></div>
   <div class="stage" id="stage"></div>
 </main>
 
@@ -84,14 +84,15 @@
 
   /* ---------- state ----------
      W is the engine workspace. drafts holds every typed value until its form is sent.
-     ui is the screen: home, a flow step, the deal file or one of its sections.
+     ui is the screen: home (the next step and the deal file in tabs below it), a flow step or a result.
+     tab is the deal file tab open on the home screen.
      Two modes. Live: the server keeps the workspace and the accounts, this tab is signed in
      as one company (deal/api.js), and drafts, basket and screen are saved in this browser per
      account. Local: no server (file://, a static server, tests), everything stays in this
      browser as before and the header switches the company you act as. */
   const LIVE = { on: false, ready: false };
   let account = null, version = 0, demoList = [];
-  let W = null, acting = null, basket = [], drafts = {}, ui = { screen: 'home' };
+  let W = null, acting = null, basket = [], drafts = {}, ui = { screen: 'home' }, tab = '';
   const secret = { pass: '' };          // the password being typed: memory only, never saved
   const acctKey = () => 'twh-account-v1:' + (account ? account.id : 'guest');
   const load = k => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch(e){ return null; } };
@@ -100,8 +101,8 @@
     clearTimeout(saveT);
     if (!LIVE.ready) return;
     try {
-      if (LIVE.on) localStorage.setItem(acctKey(), JSON.stringify({ basket, drafts, ui }));
-      else localStorage.setItem(KEY, JSON.stringify({ W, acting, basket, drafts, ui }));
+      if (LIVE.on) localStorage.setItem(acctKey(), JSON.stringify({ basket, drafts, ui, tab }));
+      else localStorage.setItem(KEY, JSON.stringify({ W, acting, basket, drafts, ui, tab }));
     } catch(e){}
   };
   const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 250); };
@@ -115,6 +116,7 @@
     basket = (okSaved && saved.basket) || [];
     drafts = (okSaved && saved.drafts) || {};
     ui = (okSaved && saved.ui && saved.ui.screen) ? saved.ui : { screen: 'home' };
+    tab = (okSaved && typeof saved.tab === 'string') ? saved.tab : '';
     LIVE.on = false; LIVE.ready = true;
   }
   /* this account's drafts, basket and screen */
@@ -123,6 +125,7 @@
     basket = Array.isArray(s.basket) ? s.basket : [];
     drafts = s.drafts && typeof s.drafts === 'object' ? s.drafts : {};
     ui = s.ui && s.ui.screen ? s.ui : { screen: account ? 'home' : 'flow', flow: 'signin', step: 0 };
+    tab = typeof s.tab === 'string' ? s.tab : '';
   }
 
   const me = () => (W ? MARKET.company(W, acting) : null);
@@ -162,15 +165,18 @@
 
   /* ---------- small builders ---------- */
   const opt = (list, cur) => list.map(([v, txt]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(txt)}</option>`).join('');
-  const input = (key, label, def, type) => `<label class="field"><span>${esc(label)}</span><input id="${esc(key)}" data-k="${esc(key)}" type="${type || 'text'}" value="${esc(val(key, def))}" autocomplete="off"${type === 'number' ? ' step="any" inputmode="decimal"' : ''}></label>`;
-  const select = (key, label, list, def, hint) => `<label class="field"><span>${esc(label)}</span><select id="${esc(key)}" data-k="${esc(key)}">${opt(list, val(key, def))}</select>${hint ? `<span class="hint" data-hint="${esc(key)}">${esc(hint)}</span>` : ''}</label>`;
+  const marks = () => (drafts.g_ff && typeof drafts.g_ff === 'object') ? drafts.g_ff : {};
+  const markHtml = key => marks()[key] ? `<span class="from-file" data-ff="${esc(key)}">${esc(UI.t('fromFile'))}</span>` : '';
+  const input = (key, label, def, type) => `<label class="field"><span>${esc(label)}</span><input id="${esc(key)}" data-k="${esc(key)}" type="${type || 'text'}" value="${esc(val(key, def))}" autocomplete="off"${type === 'number' ? ' step="any" inputmode="decimal"' : ''}>${markHtml(key)}</label>`;
+  const select = (key, label, list, def, hint) => `<label class="field"><span>${esc(label)}</span><select id="${esc(key)}" data-k="${esc(key)}">${opt(list, val(key, def))}</select>${markHtml(key)}${hint ? `<span class="hint" data-hint="${esc(key)}">${esc(hint)}</span>` : ''}</label>`;
+  const row = (...cells) => `<div class="row">${cells.join('')}</div>`;
   const check = (key, label, def) => `<label class="check"><input type="checkbox" data-k="${esc(key)}"${val(key, def) ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   const kv = rows => `<ul class="kv">${rows.filter(Boolean).map(([k, v]) => `<li><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></li>`).join('')}</ul>`;
   const more = (summary, html) => `<details class="more"><summary>${esc(summary)}</summary>${html}</details>`;
   const docLink = (kind, id, label) => `<button type="button" class="textlink" data-doc="${kind}"${id ? ` data-id="${esc(id)}"` : ''}>${esc(label)}</button>`;
   /* sign-in fields: the browser may fill them; the password is never saved anywhere */
   const authInput = (key, label, def, type, ac) => `<label class="field"><span>${esc(label)}</span><input id="${esc(key)}" data-k="${esc(key)}" type="${type}" value="${esc(val(key, def))}" autocomplete="${ac}" autocapitalize="none" spellcheck="false"></label>`;
-  const passInput = (label, ac, user) => `<input type="email" autocomplete="username" value="${esc(user || '')}" hidden tabindex="-1" aria-hidden="true"><label class="field"><span>${esc(label)}</span><input id="a_pass" type="password" autocomplete="${ac}" value="${esc(secret.pass)}"></label>`;
+  const passInput = (label, ac, user) => `${user !== undefined ? `<input type="email" autocomplete="username" value="${esc(user || '')}" hidden tabindex="-1" aria-hidden="true">` : ''}<label class="field"><span>${esc(label)}</span><input id="a_pass" type="password" autocomplete="${ac}" value="${esc(secret.pass)}"></label>`;
   const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
   const demoLabel = a => {
     const nm = UI.n(a.company_name).replace(/^(ТОО|ООО|АО|ИП|АКБ)\s+/, '').replace(/^«(.*)»$/, '$1').replace(/\s+(LLC|LLP|JSC|Ltd)$/, '');
@@ -238,7 +244,7 @@
   /* ---------- what to do now ---------- */
   function waitText(s){
     // The demo holds one deal. A buyer outside it can reset the demo to start its own.
-    if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return P('This demo already has a deal between other companies. Reset the demo in the deal file to start yours.', 'В демо уже идёт сделка других компаний. Сбросьте демо в папке сделки, чтобы начать свою.');
+    if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return P('This demo already has a deal between other companies. Reset the demo in the Companies tab below to start yours.', 'В демо уже идёт сделка других компаний. Сбросьте демо во вкладке «Компании» ниже, чтобы начать свою.');
     if (ru()) return UI.clean(s);
     let m;
     if ((m = /^Ждём согласования договора от стороны «(.+)»$/.exec(s))) return `Waiting for the ${n(m[1]).toLowerCase()} to approve the contract`;
@@ -328,8 +334,11 @@
         }
       }
     }
+    const vis = tabsShown(), on = curTab();
     return `<h1 class="q">${esc(h)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}
-      <div class="actions">${btn}<button type="button" class="btn btn-secondary" id="openFile" data-go="file">${esc(P('Deal file', 'Папка сделки'))}</button></div>`;
+      ${btn ? `<div class="actions">${btn}</div>` : ''}
+      <div class="home-tabs"><div class="tabs" role="tablist" aria-label="${esc(P('Deal file', 'Папка сделки'))}">${vis.map(x => `<button type="button" role="tab" class="tab${x === on ? ' on' : ''}" data-tab="${x}" aria-selected="${x === on ? 'true' : 'false'}">${esc(tabTitle(x))}</button>`).join('')}</div>
+      <div class="tabbody" id="tabbody" role="tabpanel">${tabBody(on)}</div></div>`;
   }
   /* the key of your first step, to notice when the next step becomes yours */
   const myKey = () => { if (!W || !me()) return ''; const a = firstAct(acting); return a ? a.kind + ':' + (a.id || '') : ''; };
@@ -382,31 +391,33 @@
   }
 
   const FLOWS = {
+    /* products and quantities on one screen, then delivery and payment; choosing suppliers follows */
     rfq: () => {
+      const lineFields = i => { const l = basket[i];
+        return `<div class="line-fields">
+          <label class="field"><span>${esc(P('Quantity, ', 'Количество, ') + n(l.unit))}</span><input type="number" step="any" inputmode="decimal" data-line="${i}" data-f="qty" value="${esc(l.qty)}"></label>
+          <label class="field"><span>${esc(P('Target price, optional', 'Целевая цена, можно пропустить'))}</span><input type="number" step="any" inputmode="decimal" data-line="${i}" data-f="target_price" value="${esc(l.target_price || '')}"></label>
+          <label class="field full"><span>${esc(P('Requirements, optional', 'Требования, можно пропустить'))}</span><input data-line="${i}" data-f="specification" value="${esc(l.specification || '')}"></label></div>`; };
       const list = W.catalog.map(p => {
-        const inB = basket.some(l => l.from_product === p.id);
-        return `<li class="${inB ? 'on' : ''}"><div class="main"><div class="t1">${esc(n(p.name))}</div><div class="t2">${esc(cname(p.supplier_id))}, ${esc(money(p.price, p.currency))} ${esc(P('per', 'за'))} ${esc(n(p.unit))}</div><div class="t2">${esc(productLine(p))}</div></div>
-          <div class="end">${inB ? `<button type="button" class="btn btn-secondary" data-unbasket="${p.id}">${esc(P('Remove', 'Убрать'))}</button>` : `<button type="button" class="btn btn-secondary" data-basket="${p.id}">${esc(P('Add', 'Добавить'))}</button>`}</div></li>`;
+        const i = basket.findIndex(l => l.from_product === p.id);
+        return `<li class="${i >= 0 ? 'on stack' : ''}"><div class="main"><div class="t1">${esc(n(p.name))}</div><div class="t2">${esc(cname(p.supplier_id))}, ${esc(money(p.price, p.currency))} ${esc(P('per', 'за'))} ${esc(n(p.unit))}</div><div class="t2">${esc(productLine(p))}</div></div>
+          <div class="end">${i >= 0 ? `<button type="button" class="btn btn-secondary" data-unbasket="${p.id}">${esc(P('Remove', 'Убрать'))}</button>` : `<button type="button" class="btn btn-secondary" data-basket="${p.id}">${esc(P('Add', 'Добавить'))}</button>`}</div>${i >= 0 ? lineFields(i) : ''}</li>`;
       }).join('');
-      const extra = basket.map((l, i) => l.from_product ? '' : `<li><div class="main"><div class="t1">${esc(lineName(l))}</div><div class="t2">${esc(P('HS code ', 'ТН ВЭД ') + l.hs)}</div></div><div class="end"><button type="button" class="btn btn-secondary" data-rmline="${i}">${esc(P('Remove', 'Убрать'))}</button></div></li>`).join('');
+      const extra = basket.map((l, i) => l.from_product ? '' : `<li class="on stack"><div class="main"><div class="t1">${esc(lineName(l))}</div><div class="t2">${esc(P('HS code ', 'ТН ВЭД ') + l.hs)}</div></div><div class="end"><button type="button" class="btn btn-secondary" data-rmline="${i}">${esc(P('Remove', 'Убрать'))}</button></div>${lineFields(i)}</li>`).join('');
       const hsList = RULES.categories.bakery.hs_codes;
-      const qtyRows = basket.map((l, i) => `<label class="field"><span>${esc(lineName(l))}, ${esc(n(l.unit))}</span><input type="number" step="any" inputmode="decimal" data-line="${i}" data-f="qty" value="${esc(l.qty)}"></label>`).join('');
-      const extraRows = basket.map((l, i) => `<p class="small" style="margin:0 0 8px">${esc(lineName(l))}</p>
-        <label class="field"><span>${esc(P('Target price per ', 'Целевая цена за ') + n(l.unit))}</span><input type="number" step="any" inputmode="decimal" data-line="${i}" data-f="target_price" value="${esc(l.target_price || '')}"></label>
-        <label class="field"><span>${esc(P('Requirements', 'Требования'))}</span><input data-line="${i}" data-f="specification" value="${esc(l.specification || '')}"></label>`).join('');
       const route = val('r_route', 'UZ'), inc = val('r_inc', 'DAP');
-      const empty = `<p class="empty">${esc(P('Your request is empty. Go back and add a product.', 'Запрос пуст. Вернитесь и добавьте товар.'))}</p>`;
       return [
-        { h: P('Which products do you need?', 'Какие товары нужны?'), dock: true,
+        { h: P('Which products do you need?', 'Какие товары нужны?'), sub: P('Add products and set the quantity right in the list.', 'Добавьте товары и укажите количество прямо в списке.'), dock: true,
+          check: () => basket.length ? '' : P('Add at least one product', 'Добавьте хотя бы один товар'),
           body: `<ul class="rows">${list}${extra}</ul>` + more(P('Not in the catalog? Add a line by HS code', 'Нет в каталоге? Добавьте позицию по коду ТН ВЭД'),
             `<label class="field"><span>${esc(P('HS code', 'Код ТН ВЭД'))}</span><select id="r_hs">${opt(hsList.map(h => [h.code, h.code + ', ' + P(h.en, h.ru)]), '')}</select></label><button type="button" class="btn btn-secondary" id="r_addhs">${esc(P('Add line', 'Добавить позицию'))}</button>`) },
-        { h: P('How much do you need?', 'Сколько нужно?'), body: basket.length ? qtyRows : empty },
-        { h: P('Any target price or requirements?', 'Есть целевая цена или требования?'), sub: P('Both are optional.', 'Можно пропустить.'), body: basket.length ? extraRows : empty },
-        { h: P('Where should it go?', 'Куда везти?'), body: select('r_route', P('Destination country', 'Страна назначения'), routesList(), 'UZ') + select('r_inc', P('Incoterms', 'Incoterms'), roadInc(), 'DAP') + input('r_place', P('Delivery place', 'Место поставки'), 'г. Ташкент, ул. Амира Темура 15, склад Покупателя') },
-        { h: P('When do you need it?', 'Когда нужно?'), body: input('r_del', P('Delivery by', 'Поставка до'), plusDays(30), 'date') + input('r_dead', P('Offers due by', 'Предложения до'), plusDays(3), 'date') },
-        { h: P('How will you pay?', 'Как будете платить?'), body: select('r_cur', P('Currency', 'Валюта'), [['USD','USD'],['EUR','EUR'],['KZT','KZT'],['RUB','RUB']], 'USD') + select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70', UI.preset(val('r_pay', '30_70'), true)) },
-        { h: P('What must the supplier have?', 'Что должно быть у поставщика?'),
-          body: `<div class="checks">${MARKET.COMPLIANCE.map(c => check('comp:' + c.id, UI.comp(c.id), ['eaeu_decl', 'shelf_75'].includes(c.id))).join('')}</div>
+        { h: P('Delivery and payment', 'Доставка и оплата'),
+          body: row(select('r_route', P('Destination country', 'Страна назначения'), routesList(), 'UZ'), select('r_inc', P('Incoterms', 'Incoterms'), roadInc(), 'DAP')) +
+            input('r_place', P('Delivery place', 'Место поставки'), 'г. Ташкент, ул. Амира Темура 15, склад Покупателя') +
+            row(input('r_del', P('Delivery by', 'Поставка до'), plusDays(30), 'date'), input('r_dead', P('Offers due by', 'Предложения до'), plusDays(3), 'date')) +
+            row(select('r_cur', P('Currency', 'Валюта'), [['USD','USD'],['EUR','EUR'],['KZT','KZT'],['RUB','RUB']], 'USD'), select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70')) +
+            `<p class="small" data-hint="r_pay" style="margin:-8px 0 24px">${esc(UI.preset(val('r_pay', '30_70'), true))}</p>` +
+            `<h2 class="h2">${esc(P('What must the supplier have?', 'Что должно быть у поставщика?'))}</h2><div class="checks">${MARKET.COMPLIANCE.map(c => check('comp:' + c.id, UI.comp(c.id), ['eaeu_decl', 'shelf_75'].includes(c.id))).join('')}</div>
             <p class="small" id="r_docs" style="margin:0 0 24px">${esc(P('Shipping documents for this route: ', 'Документы к отгрузке по маршруту: ') + docsFor(route, inc).join('; '))}</p>`,
           final: P('Find suppliers', 'Подобрать поставщиков'), run: createRfq }
       ];
@@ -435,12 +446,13 @@
         return `<li class="${o.id === sel ? 'on' : ''}" style="display:block"><label class="pick"><input type="radio" name="offer" data-k="offer" value="${o.id}"${o.id === sel ? ' checked' : ''}>
           <span class="main"><span class="t1" style="display:block">${esc(n(x.supplier.name))}, ${esc(money(o.total, rfq.currency))}</span>
           <span class="t2" style="display:block">${esc(P('Ships in ', 'Отгрузка за ') + days(o.lead_time_days))}, ${esc(tags)}</span>
-          <span class="t2" style="display:block">${esc(P('Match score ', 'Оценка подбора ') + x.score + P(' of 100, valid until ', ' из 100, действует до ') + date(o.valid_until))}</span></span></label></li>`; }).join('');
+          <span class="t2" style="display:block">${esc(P('Match score ', 'Оценка подбора ') + x.score + P(' of 100, valid until ', ' из 100, действует до ') + date(o.valid_until))}</span>${o.note ? `<span class="t2" style="display:block">${esc(o.note)}</span>` : ''}</span></label></li>`; }).join('');
       const waiting = rfq.recipients.filter(x => x.status === 'SENT').map(x => cname(x.supplier_id));
       return [{ h: P('Which offer do you accept?', 'Какое предложение принять?'), sub: waiting.length ? P('Still waiting for ', 'Ещё ждём: ') + waiting.join(', ') + '.' : '',
         body: `<ul class="rows">${rows}</ul>`, final: P('Accept offer', 'Принять предложение'), run: acceptOffer,
         below: `<button type="button" class="textlink" data-reject="1">${esc(P('Reject the chosen offer', 'Отклонить выбранное'))}</button><button type="button" class="textlink" data-close="${rfq.id}">${esc(P('Close this request', 'Закрыть запрос'))}</button>` }];
     },
+    /* the whole reply on one screen: what they asked, your products and prices, timing */
     offer: r => {
       const rfq = W.rfqs.find(x => x.id === r), c = me();
       if (!rfq || !c) return null;
@@ -452,16 +464,15 @@
         const cands = myProds.filter(p => String(p.hs).startsWith(l.hs) || l.hs.startsWith(p.hs));
         const def = W.catalog.find(p => p.id === (m && m.product_ids[k]));
         return `<p class="small" style="margin:0 0 8px">${esc(lineName(l))}, ${esc(num(l.qty))} ${esc(n(l.unit))}${l.target_price ? esc(P(', buyer target ', ', цель покупателя ') + money(l.target_price, rfq.currency)) : ''}</p>
-          ${select('o_prod' + k, P('Your product', 'Ваш товар'), cands.map(p => [p.id, n(p.name) + ', ' + money(p.price, p.currency)]), def && def.id)}
-          ${input('o_p' + k, P('Your price per ', 'Ваша цена за ') + n(l.unit), def ? String(def.price) : '', 'number')}`;
+          ${row(select('o_prod' + k, P('Your product', 'Ваш товар'), cands.map(p => [p.id, n(p.name) + ', ' + money(p.price, p.currency)]), def && def.id),
+            input('o_p' + k, P('Your price per ', 'Ваша цена за ') + n(l.unit), def ? String(def.price) : '', 'number'))}`;
       }).join('');
-      return [
-        { h: P(`What does ${cname(rfq.buyer_id)} need?`, `Что нужно «${cname(rfq.buyer_id)}»?`), sub: m ? P(`Your match score is ${m.score} of 100.`, `Ваша оценка в подборе: ${m.score} из 100.`) : '', body: rfqTerms(rfq),
-          below: `<button type="button" class="textlink" data-start="decline" data-arg="${rfq.id}">${esc(P('Decline this request', 'Отказаться от запроса'))}</button>` },
-        { h: P('Which product, and at what price?', 'Какой товар и по какой цене?'), body: lines },
-        { h: P('When can you ship?', 'Когда сможете отгрузить?'), body: input('o_lead', P('Ships in, days', 'Срок отгрузки, дней'), String(c.lead_time_days), 'number') + input('o_valid', P('Offer valid until', 'Предложение действует до'), plusDays(7), 'date') + input('o_note', P('Comment for the buyer', 'Комментарий для покупателя'), ''),
-          final: P('Send offer', 'Отправить предложение'), run: () => sendOffer(rfq) }
-      ];
+      return [{ h: P(`Reply to ${cname(rfq.buyer_id)}`, `Ответ для «${cname(rfq.buyer_id)}»`), sub: m ? P(`Your match score is ${m.score} of 100.`, `Ваша оценка в подборе: ${m.score} из 100.`) : '',
+        body: rfqTerms(rfq) + `<h2 class="h2">${esc(P('Your offer', 'Ваше предложение'))}</h2>` + lines +
+          row(input('o_lead', P('Ships in, days', 'Срок отгрузки, дней'), String(c.lead_time_days), 'number'), input('o_valid', P('Valid until', 'Действует до'), plusDays(7), 'date')) +
+          input('o_note', P('Comment for the buyer', 'Комментарий для покупателя'), ''),
+        below: `<button type="button" class="textlink" data-start="decline" data-arg="${rfq.id}">${esc(P('Decline this request', 'Отказаться от запроса'))}</button>`,
+        final: P('Send offer', 'Отправить предложение'), run: () => sendOffer(rfq) }];
     },
     decline: r => {
       const rfq = W.rfqs.find(x => x.id === r);
@@ -491,14 +502,12 @@
       const d = DL(), p = d && d.payments.find(x => x.id === id);
       if (!p || p.status !== 'AWAITING_PAYMENT') return null;
       const inv = d.invoices.find(x => x.id === p.invoice_id), b = p.bank_snapshot || {};
-      return [
-        { h: P(`Pay ${money(p.amount, p.currency)}`, `Оплатите ${money(p.amount, p.currency)}`), sub: P(p.purpose_en + '.', UI.clean(p.purpose_ru) + '.'),
-          body: kv([[P('To', 'Получатель'), n(b.beneficiary)], [P('Bank', 'Банк'), n(b.bank)], ['IBAN', b.iban], ['SWIFT', b.swift], [P('Due by', 'Срок'), date(p.due_at)], inv && [P('Invoice', 'Счёт'), inv.number]]),
-          below: inv ? docLink('inv', inv.id, P('Open the invoice', 'Открыть счёт')) : '' },
-        { h: P('What is the payment reference?', 'Какой референс платежа?'), sub: P('Your bank shows it after you send the transfer.', 'Его показывает ваш банк после перевода.'),
-          body: input('ref_' + p.id, P('SWIFT or payment order reference', 'Референс SWIFT или платёжного поручения'), ''),
-          final: P('Mark as paid', 'Отметить оплату'), run: () => { const ref = val('ref_' + p.id, ''); return submitting([mine('ref_' + p.id)], () => deal((s, role) => DEAL.markPaymentSent(s, role, p.id, { bank_reference: ref }, nowIso()), P('Payment marked. The supplier sees it now.', 'Оплата отмечена. Поставщик увидит её у себя.'))); } }
-      ];
+      return [{ h: P(`Pay ${money(p.amount, p.currency)}`, `Оплатите ${money(p.amount, p.currency)}`), sub: P(p.purpose_en + '.', UI.clean(p.purpose_ru) + '.'),
+        body: kv([[P('To', 'Получатель'), n(b.beneficiary)], [P('Bank', 'Банк'), n(b.bank)], ['IBAN', b.iban], ['SWIFT', b.swift], [P('Due by', 'Срок'), date(p.due_at)], inv && [P('Invoice', 'Счёт'), inv.number]]) +
+          input('ref_' + p.id, P('Payment reference from your bank', 'Референс платежа из вашего банка'), '') +
+          `<p class="small" style="margin:-8px 0 24px">${esc(P('Your bank shows the SWIFT or payment order reference after the transfer.', 'Банк показывает референс SWIFT или платёжного поручения после перевода.'))}</p>`,
+        below: inv ? docLink('inv', inv.id, P('Open the invoice', 'Открыть счёт')) : '',
+        final: P('Mark as paid', 'Отметить оплату'), run: () => { const ref = val('ref_' + p.id, ''); return submitting([mine('ref_' + p.id)], () => deal((s, role) => DEAL.markPaymentSent(s, role, p.id, { bank_reference: ref }, nowIso()), P('Payment marked. The supplier sees it now.', 'Оплата отмечена. Поставщик увидит её у себя.'))); } }];
     },
     confirm: id => {
       const d = DL(), p = d && d.payments.find(x => x.id === id);
@@ -509,14 +518,13 @@
     bank: () => {
       const c = me(); if (!c || (W.bank_links || {})[acting]) return null;
       const B = BANK.BANKS.alatau;
-      return [
-        { h: P('Connect your bank statement', 'Подключите выписку банка'), sub: P('TWH finds incoming payments in the statement and matches them to invoices. It can only read, never pay.', 'TWH находит поступления в выписке и сверяет их со счетами. Только чтение, платить TWH не может.'),
-          body: select('bk_bank', P('Bank', 'Банк'), [['alatau', B.short]], 'alatau') + select('bk_mode', P('Mode', 'Режим'), [['sandbox', P('Sandbox, test data', 'Песочница, тестовые данные')]], 'sandbox') +
-            more(P('How this works with a real account', 'Как это работает с настоящим счётом'), P(`<p>In ${esc(B.short)} online banking, open Business API, choose Connect, allow Statements and pass the client_id and client_secret to TWH. The client hands over the keys at its own responsibility. The bank allows it and nothing else needs signing.</p>`,
-              `<p>В интернет-банкинге ${esc(B.short)} откройте Business API, нажмите «Подключить», дайте право «Выписки» и передайте client_id и client_secret в TWH. Ключи передаются под ответственность клиента: банк это разрешает, отдельно оформлять ничего не нужно.</p>`)) },
-        { h: P('Which account receives payments?', 'На какой счёт приходят оплаты?'), sub: P('It must match the account in the contract.', 'Он должен совпадать со счётом в договоре.'), body: input('bk_iban', 'IBAN', c.iban || ''),
-          final: P('Connect bank', 'Подключить'), run: () => { const args = { bank: val('bk_bank', 'alatau'), iban: val('bk_iban', c.iban || ''), mode: val('bk_mode', 'sandbox') }; return submitting([mine('bk_')], () => run(w => MARKET.connectBank(w, acting, args, nowIso()), P('Bank connected. Payments are now matched from the statement.', 'Выписка подключена. Поступления будут сверяться автоматически.'))); } }
-      ];
+      return [{ h: P('Connect your bank statement', 'Подключите выписку банка'), sub: P('TWH finds incoming payments in the statement and matches them to invoices. It can only read, never pay.', 'TWH находит поступления в выписке и сверяет их со счетами. Только чтение, платить TWH не может.'),
+        body: row(select('bk_bank', P('Bank', 'Банк'), [['alatau', B.short]], 'alatau'), select('bk_mode', P('Mode', 'Режим'), [['sandbox', P('Sandbox, test data', 'Песочница, тестовые данные')]], 'sandbox')) +
+          input('bk_iban', P('Account that receives payments (IBAN)', 'Счёт для поступлений (IBAN)'), c.iban || '') +
+          `<p class="small" style="margin:-8px 0 20px">${esc(P('It must match the account in the contract.', 'Он должен совпадать со счётом в договоре.'))}</p>` +
+          more(P('How this works with a real account', 'Как это работает с настоящим счётом'), P(`<p>In ${esc(B.short)} online banking, open Business API, choose Connect, allow Statements and pass the client_id and client_secret to TWH. The client hands over the keys at its own responsibility. The bank allows it and nothing else needs signing.</p>`,
+            `<p>В интернет-банкинге ${esc(B.short)} откройте Business API, нажмите «Подключить», дайте право «Выписки» и передайте client_id и client_secret в TWH. Ключи передаются под ответственность клиента: банк это разрешает, отдельно оформлять ничего не нужно.</p>`)),
+        final: P('Connect bank', 'Подключить'), run: () => { const args = { bank: val('bk_bank', 'alatau'), iban: val('bk_iban', c.iban || ''), mode: val('bk_mode', 'sandbox') }; return submitting([mine('bk_')], () => run(w => MARKET.connectBank(w, acting, args, nowIso()), P('Bank connected. Payments are now matched from the statement.', 'Выписка подключена. Поступления будут сверяться автоматически.'))); } }];
     },
     sync: () => {
       const link = (W.bank_links || {})[acting]; if (!link || !DL()) return null;
@@ -528,11 +536,10 @@
     ship: id => {
       const d = DL(), sp = d && d.specs.find(x => x.id === id);
       if (!sp || sp.status !== 'AGREED' || DEAL.shipmentBlockers(d, id).length) return null;
-      return [
-        { h: P(`Ship specification No. ${sp.number}`, `Отгрузка по спецификации №${sp.number}`), body: kv([[P('Goods', 'Товары'), sp.items.map(it => `${n(it.name)}, ${num(it.qty)} ${n(it.unit)}`).join('; ')], [P('Deliver to', 'Куда'), n(sp.delivery_place)], [P('Deliver by', 'Срок'), date(sp.delivery_date)]]) },
-        { h: P('Which truck takes it?', 'Какая машина везёт?'), body: input('veh_' + sp.id, P('Truck and trailer plates', 'Госномер тягача и прицепа'), ''),
-          final: P('Issue CMR', 'Выписать CMR'), run: () => { const v = val('veh_' + sp.id, ''); return submitting([mine('veh_' + sp.id)], () => deal((s, role) => DEAL.issueCMR(s, role, sp.id, { vehicle: v }, nowIso()), P('CMR issued, the goods are on the way', 'CMR выписана, груз в пути'))); } }
-      ];
+      return [{ h: P(`Ship specification No. ${sp.number}`, `Отгрузка по спецификации №${sp.number}`),
+        body: kv([[P('Goods', 'Товары'), sp.items.map(it => `${n(it.name)}, ${num(it.qty)} ${n(it.unit)}`).join('; ')], [P('Deliver to', 'Куда'), n(sp.delivery_place)], [P('Deliver by', 'Срок'), date(sp.delivery_date)]]) +
+          input('veh_' + sp.id, P('Truck and trailer plates', 'Госномер тягача и прицепа'), ''),
+        final: P('Issue CMR', 'Выписать CMR'), run: () => { const v = val('veh_' + sp.id, ''); return submitting([mine('veh_' + sp.id)], () => deal((s, role) => DEAL.issueCMR(s, role, sp.id, { vehicle: v }, nowIso()), P('CMR issued, the goods are on the way', 'CMR выписана, груз в пути'))); } }];
     },
     deliver: id => {
       const d = DL(), c = d && d.cmrs.find(x => x.id === id);
@@ -543,69 +550,100 @@
     },
     product: () => {
       const c = me(); if (!c || c.role !== 'supplier') return null;
-      return [
-        { h: P('What is the product?', 'Что за товар?'), body: input('p_name', P('Product name', 'Наименование'), '') + input('p_hs', P('HS code', 'Код ТН ВЭД'), '1905.31') },
-        { h: P('What does it cost?', 'Сколько стоит?'), body: input('p_price', P('Price, USD', 'Цена, USD'), '1.75', 'number') + input('p_unit', P('Unit', 'Единица'), 'кг') },
-        { h: P('Minimum order and shelf life?', 'Минимальная партия и срок годности?'), body: input('p_moq', P('Minimum order', 'Минимальная партия'), '1000', 'number') + input('p_shelf', P('Shelf life, months', 'Срок годности, мес.'), '6', 'number'),
-          final: P('Publish product', 'Опубликовать'), run: () => {
-            const p = { name: val('p_name', ''), hs: val('p_hs', '1905.31'), price: val('p_price', '1.75'), unit: val('p_unit', 'кг'), moq: val('p_moq', '1000'), shelf_life_months: val('p_shelf', '6') };
-            return submitting([mine('p_')], () => run(w => MARKET.addProduct(w, acting, p, nowIso()), P('Product published in the catalog', 'Товар опубликован в каталоге'))); },
-          after: { screen: 'section', section: 'catalog', from: { screen: 'file' } } }
-      ];
+      return [{ h: P('Add a product', 'Добавьте товар'), sub: P('It shows in the catalog for every buyer.', 'Он появится в каталоге для всех покупателей.'),
+        body: input('p_name', P('Product name', 'Наименование'), '') + row(input('p_hs', P('HS code', 'Код ТН ВЭД'), '1905.31'), input('p_unit', P('Unit', 'Единица'), 'кг')) +
+          row(input('p_price', P('Price, USD', 'Цена, USD'), '1.75', 'number'), input('p_moq', P('Minimum order', 'Минимальная партия'), '1000', 'number')) +
+          input('p_shelf', P('Shelf life, months', 'Срок годности, мес.'), '6', 'number'),
+        final: P('Publish product', 'Опубликовать'), run: () => {
+          const p = { name: val('p_name', ''), hs: val('p_hs', '1905.31'), price: val('p_price', '1.75'), unit: val('p_unit', 'кг'), moq: val('p_moq', '1000'), shelf_life_months: val('p_shelf', '6') };
+          return submitting([mine('p_')], () => run(w => MARKET.addProduct(w, acting, p, nowIso()), P('Product published in the catalog', 'Товар опубликован в каталоге'))); },
+        after: { screen: 'home', tab: 'companies' } }];
     },
     reg: () => {
       if (LIVE.on) return null;      // live: companies come with their accounts
-      const steps = regSteps();
+      const steps = regSteps(false);
       const last = steps[steps.length - 1];
       last.final = P('Register company', 'Зарегистрировать'); last.run = register;
       return steps;
     },
-    /* live mode, signed out: email, then password; or a demo company in one click */
+    /* live mode, signed out: email and password on one screen, or a demo company in one click */
     signin: () => {
       if (!LIVE.on || account) return null;
       const demos = demoList.map(a => `<li><button type="button" data-demo="${esc(a.id)}"><span class="t1" style="display:block">${esc(demoLabel(a))}</span></button></li>`).join('');
-      return [
-        { h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
-          body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username'),
-          check: () => emailOk(val('a_email', '')) ? '' : P('Check the email', 'Проверьте e-mail'),
-          below: `<button type="button" class="textlink" data-start="signup">${esc(P('Create an account', 'Создать аккаунт'))}</button>`,
-          extra: demos ? `<h2 class="h2 demo-h">${esc(P('Try a demo company', 'Попробуйте демо-компанию'))}</h2><ul class="rows links">${demos}</ul>` : '' },
-        { h: P('Enter your password', 'Введите пароль'), sub: String(val('a_email', '')).trim(),
-          body: passInput(P('Password', 'Пароль'), 'current-password', val('a_email', '')),
-          final: P('Sign in', 'Войти'), run: login }
-      ];
+      return [{ h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
+        body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username') + passInput(P('Password', 'Пароль'), 'current-password'),
+        check: () => emailOk(val('a_email', '')) ? '' : P('Check the email', 'Проверьте e-mail'),
+        below: `<button type="button" class="textlink" data-start="signup">${esc(P('Create an account', 'Создать аккаунт'))}</button>`,
+        extra: demos ? `<h2 class="h2 demo-h">${esc(P('Try a demo company', 'Попробуйте демо-компанию'))}</h2><ul class="rows links">${demos}</ul>` : '',
+        final: P('Sign in', 'Войти'), run: login }];
     },
-    /* live mode: the same company steps as Add company, then your name, email and a password */
+    /* live mode: the same company screens as Add company, with your name, email and a password at the end */
     signup: () => {
       if (!LIVE.on || account) return null;
-      const steps = regSteps();
-      steps[steps.length - 1].check = () => companyError(regParams());
-      steps.push(
-        { h: P('What is your name?', 'Как вас зовут?'), sub: P('You sign in with this email.', 'С этим e-mail вы будете входить.'),
-          body: authInput('a_name', P('Your name', 'Ваше имя'), '', 'text', 'name') + authInput('a_email', P('Email', 'E-mail'), val('g_email', ''), 'email', 'username'),
-          check: () => !String(val('a_name', '')).trim() ? P('Enter your name', 'Введите имя') : (emailOk(val('a_email', val('g_email', ''))) ? '' : P('Check the email', 'Проверьте e-mail')) },
-        { h: P('Choose a password', 'Придумайте пароль'), sub: P('At least 8 characters.', 'Не короче 8 символов.'),
-          body: passInput(P('Password', 'Пароль'), 'new-password', val('a_email', val('g_email', ''))),
-          final: P('Create account', 'Создать аккаунт'), run: signup }
-      );
+      const steps = regSteps(true);
+      const last = steps[steps.length - 1];
+      last.final = P('Create account', 'Создать аккаунт'); last.run = signup;
       return steps;
     }
   };
-  function regSteps(){
+  /* Company: 2 screens for a buyer, 3 for a supplier or a new account. The first one takes past documents. */
+  function regSteps(account){
     const sup = val('g_role', 'buyer') === 'supplier';
     const routes = Object.entries(RULES.routes).filter(([k]) => k !== 'OTHER');
     const steps = [
-      { h: P('Is it a buyer or a supplier?', 'Это покупатель или поставщик?'), body: select('g_role', P('Role', 'Роль'), [['buyer', P('Buyer', 'Покупатель')], ['supplier', P('Supplier', 'Поставщик')]], 'buyer') + select('g_country', P('Country', 'Страна'), COUNTRIES.map(x => [x, n(x)]), 'Казахстан') },
-      { h: P('What is the company called?', 'Как называется компания?'), body: input('g_name', P('Company name', 'Наименование'), '') + input('g_reg', P('BIN or registration number', 'БИН или рег. номер'), '') },
-      { h: P('Who do we contact?', 'С кем связываться?'), body: input('g_email', P('Email', 'E-mail'), '', 'email') + input('g_rep', P('Representative and title', 'ФИО и должность'), '') },
-      { h: P('Where is it?', 'Где находится?'), body: input('g_city', P('City', 'Город'), '') + input('g_addr', P('Address', 'Адрес'), '') },
-      { h: P('Where does it get paid?', 'Куда приходят оплаты?'), sub: P('The bank details are checked for format.', 'Реквизиты проверяются по формату.'), body: input('g_bank', P('Bank', 'Банк'), '') + input('g_iban', 'IBAN', '') + input('g_swift', 'SWIFT', '') }
+      { h: P('Your company', 'Ваша компания'),
+        body: PREFILL.zoneHtml() + row(select('g_role', P('Role', 'Роль'), [['buyer', P('Buyer', 'Покупатель')], ['supplier', P('Supplier', 'Поставщик')]], 'buyer'), select('g_country', P('Country', 'Страна'), COUNTRIES.map(x => [x, n(x)]), 'Казахстан')) +
+          input('g_name', P('Company name', 'Наименование'), '') + input('g_reg', P('BIN or registration number', 'БИН или рег. номер'), '') +
+          row(input('g_city', P('City', 'Город'), ''), input('g_addr', P('Address', 'Адрес'), '')) },
+      { h: P('Contacts and bank', 'Контакты и банк'), sub: P('The bank details are checked for format.', 'Реквизиты проверяются по формату.'),
+        body: row(input('g_email', P('Email', 'E-mail'), '', 'email'), input('g_rep', P('Representative and title', 'ФИО и должность'), '')) +
+          input('g_bank', P('Bank', 'Банк'), '') + row(input('g_iban', 'IBAN', ''), input('g_swift', 'SWIFT', '')) }
     ];
-    if (sup) steps.push(
-      { h: P('How fast does it usually ship?', 'Как быстро обычно отгружает?'), body: input('g_lead', P('Days to ship', 'Дней до отгрузки'), '14', 'number') },
-      { h: P('Which certificates does it have?', 'Какие есть сертификаты?'), body: `<div class="checks">${MARKET.COMPLIANCE.filter(c => c.id !== 'shelf_75').map(c => check('cert:' + c.id, UI.comp(c.id), false)).join('')}</div>` },
-      { h: P('Where does it export?', 'Куда экспортирует?'), body: `<div class="checks">${routes.map(([k, r]) => check('exp:' + k, P(r.name_en, r.name_ru), false)).join('')}</div>` });
+    if (sup || account) {
+      steps[1].check = () => companyError(regParams());
+      let body = '';
+      if (sup) body += input('g_lead', P('Usually ships in, days', 'Обычно отгружает за, дней'), '14', 'number') +
+        `<h2 class="h2">${esc(P('Certificates', 'Сертификаты'))}</h2><div class="checks">${MARKET.COMPLIANCE.filter(c => c.id !== 'shelf_75').map(c => check('cert:' + c.id, UI.comp(c.id), false)).join('')}</div>` +
+        `<h2 class="h2">${esc(P('Exports to', 'Экспортирует в'))}</h2><div class="checks">${routes.map(([k, r]) => check('exp:' + k, P(r.name_en, r.name_ru), false)).join('')}</div>`;
+      if (account) body += (sup ? `<h2 class="h2">${esc(P('Your account', 'Ваш аккаунт'))}</h2>` : '') +
+        authInput('a_name', P('Your name', 'Ваше имя'), '', 'text', 'name') + authInput('a_email', P('Email to sign in', 'E-mail для входа'), val('g_email', ''), 'email', 'username') +
+        passInput(P('Password, at least 8 characters', 'Пароль, не короче 8 символов'), 'new-password');
+      steps.push({ h: sup && account ? P('Products and your account', 'Поставки и ваш аккаунт') : sup ? P('How it ships', 'Как отгружает') : P('Your account', 'Ваш аккаунт'),
+        sub: account ? P('You sign in with this email.', 'С этим e-mail вы будете входить.') : '', body,
+        check: account ? () => !String(val('a_name', '')).trim() ? P('Enter your name', 'Введите имя') : (emailOk(val('a_email', val('g_email', ''))) ? '' : P('Check the email', 'Проверьте e-mail')) : null });
+    }
     return steps;
+  }
+
+  /* Upload on the first company screen: fill only fields nobody typed in, mark them, say how many. */
+  async function regFiles(files){
+    const got = await PREFILL.readAll(files);
+    let filled = 0;
+    const ff = Object.assign({}, marks());
+    for (const text of got.texts) {
+      const x = PREFILL.extract(text);
+      const role = val('g_role', 'buyer');
+      const other = role === 'supplier' ? 'buyer' : 'supplier';
+      let p = x[role].name ? x[role] : (x.any && x.any.name ? x.any : (x[other].name ? x[other] : x[role]));
+      // a file with one company and the role not chosen yet: take that company's role
+      if (!has('g_role') && !x[role].name && x[other].name && !(x.any && x.any.name)) { drafts[dk('g_role')] = other; p = x[other]; }
+      const free = k => !has(k) || String(val(k, '')) === '';
+      const put = (k, v) => { if (!v || !free(k)) return; drafts[dk(k)] = String(v); ff[k] = true; filled++; };
+      if (p.country) put('g_country', COUNTRIES.includes(p.country) ? p.country : 'Другая');
+      put('g_name', p.name);
+      const kz = (has('g_country') ? val('g_country', '') : (p.country || 'Казахстан')) === 'Казахстан';
+      put('g_reg', kz ? (p.regDigits && p.regDigits.length === 12 ? p.regDigits : '') : p.reg);
+      put('g_city', p.city); put('g_addr', p.address);
+      put('g_email', p.email); put('g_rep', p.rep); put('g_bank', p.bank);
+      put('g_iban', p.iban); put('g_swift', p.swift);
+    }
+    drafts.g_ff = ff;
+    save();
+    if (got.texts.length) render(0);
+    if (got.pdf && !got.texts.length) UI.toast(UI.t('pdfSoon'));
+    else if (got.other && !got.texts.length) UI.toast(UI.t('badFile'));
+    else UI.toast(filled ? UI.t(filled === 1 ? 'filledOne' : 'filled', { n: filled }) : UI.t('filledNone'));
+    return filled;
   }
 
   /* ---------- flow actions ---------- */
@@ -671,31 +709,23 @@
     return { screen: 'result', result: { kind: 'sync', got } };
   }
 
-  /* ---------- deal file ---------- */
-  const SECTIONS = ['contract', 'specs', 'payments', 'transport', 'requests', 'catalog', 'timeline', 'companies'];
-  const DEAL_SECTIONS = ['contract', 'specs', 'payments', 'transport'];
-  const secTitle = s => ({ contract: P('Contract', 'Договор'), specs: P('Specifications', 'Спецификации'), payments: P('Invoices and payments', 'Счета и оплата'), transport: P('Transport', 'Транспорт'),
-    requests: P('Requests and offers', 'Запросы и предложения'), catalog: P('Catalog', 'Каталог'), timeline: P('Timeline', 'Хронология'), companies: P('Companies', 'Компании') })[s];
-  function secLine(s){
-    const d = DL();
-    if (s === 'contract') return `${d.contract.number}, ${UI.status('contract', d.contract.status).toLowerCase()}`;
-    if (s === 'specs') return d.specs.length ? d.specs.map(sp => P('No. ', '№') + sp.number + ', ' + UI.status('spec', sp.status).toLowerCase()).join('; ') : P('None yet', 'Пока нет');
-    if (s === 'payments') { const sm = DEAL.summary(d); return P(`Paid ${money(sm.paid, d.deal.currency)} of ${money(sm.limit, d.deal.currency)}`, `Оплачено ${money(sm.paid, d.deal.currency)} из ${money(sm.limit, d.deal.currency)}`); }
-    if (s === 'transport') return d.cmrs.length ? d.cmrs.map(c => `${c.number}, ${UI.status('cmr', c.status).toLowerCase()}`).join('; ') : P('Nothing shipped yet', 'Ещё не отгружали');
-    if (s === 'requests') return W.rfqs.length ? W.rfqs.map(r => `${r.ref}, ${UI.status('rfq', r.status).toLowerCase()}`).join('; ') : P('No requests yet', 'Запросов пока нет');
-    if (s === 'catalog') { const sups = new Set(W.catalog.map(p => p.supplier_id)).size; return P(`${W.catalog.length} products from ${sups} suppliers`, `Товаров: ${W.catalog.length}, поставщиков: ${sups}`); }
-    if (s === 'timeline') { const k = MARKET.timeline(W).length; return P(k === 1 ? '1 event' : `${k} events`, `Событий: ${k}`); }
-    if (s === 'companies') return P(`${W.companies.length} registered`, `Зарегистрировано: ${W.companies.length}`);
-    return '';
+  /* ---------- deal file: tabs on the home screen, right under the next step ---------- */
+  const TABS = ['requests', 'contract', 'payments', 'delivery', 'timeline', 'companies'];
+  const OLD_TAB = { specs: 'contract', transport: 'delivery', catalog: 'companies' };
+  const tabTitle = x => ({ requests: P('Requests', 'Запросы'), contract: P('Contract', 'Договор'), payments: P('Payments', 'Оплата'), delivery: P('Delivery', 'Доставка'),
+    timeline: P('Timeline', 'Хронология'), companies: P('Companies', 'Компании') })[x];
+  /* a tab with nothing in it yet stays hidden */
+  function tabsShown(){
+    const d = W && DL();
+    return TABS.filter(x => x === 'requests' ? W.rfqs.length > 0 : x === 'contract' ? !!d : x === 'payments' ? !!(d && d.payments.length)
+      : x === 'delivery' ? !!(d && (d.cmrs.length || d.specs.some(sp => sp.status !== 'IN_REVIEW'))) : true);
   }
-  function fileHtml(){
-    const d = DL();
-    const secs = SECTIONS.filter(s => d || !DEAL_SECTIONS.includes(s));
-    return `<h1 class="q">${esc(P('Deal file', 'Папка сделки'))}</h1>
-      <p class="sub">${esc(d ? P(`Deal ${d.deal.ref}, contract ${d.contract.number}.`, `Сделка ${d.deal.ref}, договор ${d.contract.number}.`) : P('No deal yet. It starts when the buyer accepts an offer.', 'Сделки пока нет. Она появится, когда покупатель примет предложение.'))}</p>
-      <ul class="rows links">${secs.map(s => `<li><button type="button" data-sec="${s}"><span class="t1" style="display:block">${esc(secTitle(s))}</span><span class="t2" style="display:block">${esc(secLine(s))}</span></button></li>`).join('')}</ul>
-      <div class="actions"><button type="button" class="quiet" id="back" data-go="home">${esc(UI.t('back'))}</button></div>
-      <div class="below">${LIVE.on ? '' : `<button type="button" class="textlink" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`}<button type="button" class="textlink" id="reset">${esc(P('Reset demo', 'Сбросить демо'))}</button><a class="textlink" href="../">${esc(P('Contract generator', 'Генератор договора'))}</a></div>`;
+  /* the tab you picked, while it has something in it; otherwise the one that matters now */
+  function curTab(){
+    if (OLD_TAB[tab]) tab = OLD_TAB[tab];
+    const vis = tabsShown();
+    if (vis.includes(tab)) return tab;
+    return vis.includes('contract') ? 'contract' : vis.includes('requests') ? 'requests' : 'companies';
   }
   function sources(){
     const rows = MARKET.contractSources(W);
@@ -739,21 +769,20 @@
     };
     return T[e.type] || UI.clean(e.text);
   }
-  function sectionHtml(){
-    const s = ui.section, d = DL();
+  function tabBody(s){
+    const d = DL();
     let body = '';
-    if (DEAL_SECTIONS.includes(s) && !d) body = `<p class="empty">${esc(P('There is no deal yet.', 'Сделки пока нет.'))}</p>`;
+    if (['contract', 'payments', 'delivery'].includes(s) && !d) body = `<p class="empty">${esc(P('There is no deal yet.', 'Сделки пока нет.'))}</p>`;
     else if (s === 'contract') {
       const appr = ['supplier', 'buyer'].map(r => [n(MARKET.actorName(W, r)), d.contract.approvals[r] === d.contract.version ? P('Approved', 'Согласовал') : P('Not yet', 'Ещё нет')]);
       const src = sources();
       body = kv([[P('Number', 'Номер'), `${d.contract.number}, ${P('version', 'версия')} ${d.contract.version}`], [P('Status', 'Статус'), UI.status('contract', d.contract.status)]].concat(appr)) +
         `<div class="actions" style="margin:0 0 24px"><button type="button" class="btn btn-secondary" data-doc="contract">${esc(P('Open contract', 'Открыть договор'))}</button></div>` +
-        (src.length ? more(P('Where the data came from', 'Откуда взялись данные'), kv(src)) : '');
-    } else if (s === 'specs') {
-      body = d.specs.length ? `<ul class="rows">${d.specs.map(sp => `<li><div class="main"><div class="t1">${esc(P('Specification No. ', 'Спецификация №') + sp.number)}</div>
+        (src.length ? more(P('Where the data came from', 'Откуда взялись данные'), kv(src)) : '') +
+        `<h2 class="h2">${esc(P('Specifications', 'Спецификации'))}</h2>` + (d.specs.length ? `<ul class="rows">${d.specs.map(sp => `<li><div class="main"><div class="t1">${esc(P('Specification No. ', 'Спецификация №') + sp.number)}</div>
         <div class="t2">${esc(`${money(DEAL.specTotal(sp), d.deal.currency)}, ${P('delivery by', 'поставка до')} ${date(sp.delivery_date)}, ${UI.status('spec', sp.status).toLowerCase()}`)}</div></div>
         <div class="end"><button type="button" class="btn btn-secondary" data-doc="spec" data-id="${sp.id}">${esc(P('Open', 'Открыть'))}</button></div></li>`).join('')}</ul>`
-        : `<p class="empty">${esc(P('Specification No. 1 appears when both sides approve the contract.', 'Спецификация №1 появится, когда обе стороны согласуют договор.'))}</p>`;
+        : `<p class="empty">${esc(P('Specification No. 1 appears when both sides approve the contract.', 'Спецификация №1 появится, когда обе стороны согласуют договор.'))}</p>`);
     } else if (s === 'payments') {
       const c = d.deal.currency, sm = DEAL.summary(d);
       const rows = d.payments.map(p => { const inv = d.invoices.find(x => x.id === p.invoice_id);
@@ -763,7 +792,7 @@
           <div class="end">${inv ? `<button type="button" class="btn btn-secondary" data-doc="inv" data-id="${inv.id}">${esc(P('Invoice', 'Счёт'))}</button>` : ''}</div></li>`; }).join('');
       body = `<p class="sub">${esc(P(`Paid and matched ${money(sm.paid, c)} of ${money(sm.limit, c)}. Waiting for ${money(sm.awaiting, c)}.`, `Оплачено и сверено ${money(sm.paid, c)} из ${money(sm.limit, c)}. Ожидает оплаты ${money(sm.awaiting, c)}.`))}${Number(sm.escrow) ? esc(P(` In escrow ${money(sm.escrow, c)}.`, ` На эскроу ${money(sm.escrow, c)}.`)) : ''}</p>` +
         (d.payments.length ? `<ul class="rows">${rows}</ul>` : `<p class="empty">${esc(P('Payments appear once the contract is agreed.', 'Платежи появятся после согласования договора.'))}</p>`) + bankBlock();
-    } else if (s === 'transport') {
+    } else if (s === 'delivery') {
       const blocked = d.specs.filter(sp => sp.status === 'AGREED').map(sp => ({ sp, b: DEAL.shipmentBlockers(d, sp.id) })).filter(x => x.b.length);
       body = (d.cmrs.length ? `<ul class="rows">${d.cmrs.map(c => `<li><div class="main"><div class="t1">${esc(c.number)}</div><div class="t2">${esc(`${c.vehicle}, ${n(c.place_delivery)}, ${UI.status('cmr', c.status).toLowerCase()}`)}</div></div>
           <div class="end"><button type="button" class="btn btn-secondary" data-doc="cmr" data-id="${c.id}">${esc(P('Open', 'Открыть'))}</button></div></li>`).join('')}</ul>`
@@ -776,21 +805,22 @@
           ${r.recipients.length ? `<ul class="rows">${r.recipients.map(x => { const o = offers.filter(y => y.supplier_id === x.supplier_id).pop();
             return `<li><div class="main"><div class="t1">${esc(cname(x.supplier_id))}</div><div class="t2">${esc(UI.status('recipient', x.status))}${o ? esc(`, ${o.ref}, ${money(o.total, r.currency)}, ${UI.status('offer', o.status).toLowerCase()}`) : ''}${x.decline_reason ? esc(', ' + x.decline_reason) : ''}</div></div></li>`; }).join('')}</ul>` : ''}`;
       }).join('') : `<p class="empty">${esc(P('No requests yet.', 'Запросов пока нет.'))}</p>`;
-    } else if (s === 'catalog') {
-      const c = me();
-      const add = c && c.role === 'supplier' ? `<div class="actions" style="margin:0 0 24px"><button type="button" class="btn" data-start="product">${esc(P('Add a product', 'Добавить товар'))}</button></div>` : '';
-      body = add + W.companies.filter(x => x.role === 'supplier').map(sup => { const prods = W.catalog.filter(p => p.supplier_id === sup.id); if (!prods.length) return '';
-        return `<h2 class="h2">${esc(n(sup.name))}</h2><p class="small" style="margin:-4px 0 12px">${esc(P(`${n(sup.city || sup.country)}, usually ships in ${days(sup.lead_time_days)}. `, `${n(sup.city || sup.country)}, обычно отгружает за ${days(sup.lead_time_days)}. `) + sup.certs.map(x => UI.comp(x, true)).join(', '))}</p>
-          <ul class="rows">${prods.map(p => `<li><div class="main"><div class="t1">${esc(n(p.name))}, ${esc(money(p.price, p.currency))} ${esc(P('per', 'за'))} ${esc(n(p.unit))}</div><div class="t2">${esc(productLine(p))}</div></div></li>`).join('')}</ul>`; }).join('');
     } else if (s === 'timeline') {
       body = `<ul class="rows">${MARKET.timeline(W).slice().reverse().map(e => `<li><div class="main"><div class="t1" style="font-weight:400">${esc(eventText(e))}</div><div class="t2">${esc(when(e.at))}, ${esc(n(MARKET.actorName(W, e.actor)))}</div></div></li>`).join('')}</ul>`;
     } else if (s === 'companies') {
-      body = `<ul class="rows">${W.companies.map(c => `<li><div class="main"><div class="t1">${esc(n(c.name))}${c.id === acting ? esc(P(', you', ', вы')) : ''}</div>
-        <div class="t2">${esc(`${UI.status('role', c.role)}, ${n(c.country)}, ${n(c.reg)}`)}</div></div>
-        <div class="end">${c.id === acting || LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-actas="${c.id}">${esc(P('Act as', 'Войти'))}</button>`}</div></li>`).join('')}</ul>
-        ${LIVE.on ? '' : `<div class="actions" style="margin:0 0 24px"><button type="button" class="btn" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button></div>`}`;
+      const c = me();
+      const catalog = W.companies.filter(x => x.role === 'supplier').map(sup => { const prods = W.catalog.filter(p => p.supplier_id === sup.id); if (!prods.length) return '';
+        return `<h3 class="h3">${esc(n(sup.name))}</h3><p class="small" style="margin:0 0 8px">${esc(P(`${n(sup.city || sup.country)}, usually ships in ${days(sup.lead_time_days)}. `, `${n(sup.city || sup.country)}, обычно отгружает за ${days(sup.lead_time_days)}. `) + sup.certs.map(x => UI.comp(x, true)).join(', '))}</p>
+          <ul class="rows">${prods.map(p => `<li><div class="main"><div class="t1">${esc(n(p.name))}, ${esc(money(p.price, p.currency))} ${esc(P('per', 'за'))} ${esc(n(p.unit))}</div><div class="t2">${esc(productLine(p))}</div></div></li>`).join('')}</ul>`; }).join('');
+      body = `<ul class="rows">${W.companies.map(x => `<li><div class="main"><div class="t1">${esc(n(x.name))}${x.id === acting ? esc(P(', you', ', вы')) : ''}</div>
+        <div class="t2">${esc(`${UI.status('role', x.role)}, ${n(x.country)}, ${n(x.reg)}`)}</div></div>
+        <div class="end">${x.id === acting || LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-actas="${x.id}">${esc(P('Act as', 'Войти'))}</button>`}</div></li>`).join('')}</ul>
+        <h2 class="h2">${esc(P('Catalog', 'Каталог'))}</h2>
+        ${c && c.role === 'supplier' ? `<div class="actions" style="margin:0 0 8px"><button type="button" class="btn btn-secondary" data-start="product">${esc(P('Add a product', 'Добавить товар'))}</button></div>` : ''}
+        ${catalog}
+        <div class="below" style="justify-content:flex-start;margin-top:28px">${LIVE.on ? '' : `<button type="button" class="textlink" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`}<button type="button" class="textlink" id="reset">${esc(P('Reset demo', 'Сбросить демо'))}</button><a class="textlink" href="../">${esc(P('Contract generator', 'Генератор договора'))}</a></div>`;
     }
-    return `<h1 class="q">${esc(secTitle(s))}</h1>${body}<div class="actions"><button type="button" class="quiet" id="back" data-go="file">${esc(UI.t('back'))}</button></div>`;
+    return body;
   }
   function bankBlock(){
     const d = DL(), link = (W.bank_links || {})[acting], role = myRole();
@@ -813,7 +843,7 @@
     const r = ui.result || {};
     const st = (W.bank_statements || {})[acting];
     const h = r.got ? P(r.got === 1 ? 'The bank confirmed 1 payment' : `The bank confirmed ${r.got} payments`, `Банк подтвердил платежей: ${r.got}`) : P('No new payments for this deal', 'Новых поступлений по сделке нет');
-    return `<h1 class="q">${esc(h)}</h1><p class="sub">${esc(P('This is what the statement held.', 'Вот что было в выписке.'))}</p>${st && DL() ? statementRows(st) : ''}
+    return `<div class="topline">${UI.backHtml()}</div><h1 class="q">${esc(h)}</h1><p class="sub">${esc(P('This is what the statement held.', 'Вот что было в выписке.'))}</p>${st && DL() ? statementRows(st) : ''}
       <div class="actions"><button type="button" class="btn" id="next" data-go="home">${esc(P('Done', 'Готово'))}</button></div>`;
   }
 
@@ -822,9 +852,10 @@
   function flowHtml(steps){
     const s = steps[ui.step];
     const primary = s.dock ? '' : `<button type="button" class="btn" id="next" data-go="${s.final ? 'final' : 'next'}">${esc(s.final || UI.t('next'))}</button>`;
-    const backBtn = s.noBack && ui.step === 0 ? '' : `<button type="button" class="quiet" id="back" data-go="back">${esc(UI.t('back'))}</button>`;
-    return `<h1 class="q">${esc(s.h)}</h1>${s.sub ? `<p class="sub">${esc(s.sub)}</p>` : ''}${s.body || ''}
-      <div class="actions">${primary}${backBtn}</div>
+    const backBtn = s.noBack && ui.step === 0 ? '' : UI.backHtml();
+    const count = steps.length > 1 ? `<span class="count" id="stepCount" aria-live="polite">${esc(UI.t('stepOf', { n: ui.step + 1, m: steps.length }))}</span>` : '';
+    return `${backBtn || count ? `<div class="topline">${backBtn}${count}</div>` : ''}<h1 class="q">${esc(s.h)}</h1>${s.sub ? `<p class="sub">${esc(s.sub)}</p>` : ''}${s.body || ''}
+      ${primary ? `<div class="actions">${primary}</div>` : ''}
       ${s.below ? `<div class="below">${s.below}</div>` : ''}${s.extra || ''}`;
   }
   const authFlow = () => ui.screen === 'flow' && (ui.flow === 'signin' || ui.flow === 'signup');
@@ -839,9 +870,9 @@
       if (!steps || !steps.length) { ui = { screen: 'home' }; steps = null; }
       else ui.step = Math.max(0, Math.min(ui.step || 0, steps.length - 1));
     }
+    // a save from the version with a separate deal file screen opens home on the same tab
+    if (ui.screen === 'file' || ui.screen === 'section') { if (ui.section) tab = OLD_TAB[ui.section] || ui.section; ui = { screen: 'home' }; }
     if (ui.screen === 'flow') html = flowHtml(steps);
-    else if (ui.screen === 'file') html = fileHtml();
-    else if (ui.screen === 'section' && SECTIONS.includes(ui.section)) html = sectionHtml();
     else if (ui.screen === 'result') html = resultHtml();
     else { ui = { screen: 'home' }; html = homeHtml(); }
     headerAcct();
@@ -852,8 +883,7 @@
     if (how === 'fade' && !UI.reduced) pane.classList.add('fade');
     const prog = ui.screen === 'flow' && steps.length > 1;
     $('prog').hidden = !prog;
-    $('stepCount').hidden = !prog;
-    if (prog) { $('stepCount').textContent = UI.t('stepOf', { n: ui.step + 1, m: steps.length }); $('bar').style.width = ((ui.step + 1) / steps.length * 100).toFixed(2) + '%'; }
+    if (prog) $('bar').style.width = ((ui.step + 1) / steps.length * 100).toFixed(2) + '%';
     dock(steps);
     pane.querySelectorAll('[data-reject]').forEach(b => UI.twice(b, UI.t('again'), () => { const id = chosenOffer(); if (run(w => MARKET.rejectOffer(w, acting, id, nowIso()), P('Offer rejected', 'Предложение отклонено'))) { ui = { screen: 'home' }; render(-1); } }));
     pane.querySelectorAll('[data-close]').forEach(b => UI.twice(b, UI.t('again'), () => { if (submitting([mine('pick:'), mine('offer')], () => run(w => MARKET.closeRFQ(w, acting, b.dataset.close, nowIso()), P('Request closed', 'Запрос закрыт')))) { ui = { screen: 'home' }; render(-1); } }));
@@ -872,8 +902,7 @@
     $('dockText').textContent = P(k === 1 ? '1 item in your request' : `${k} items in your request`, `Позиций в запросе: ${k}`);
   }
   function start(flow, arg){
-    const from = ui.screen === 'file' || ui.screen === 'section' ? { screen: ui.screen, section: ui.section, from: ui.from }
-      : (ui.screen === 'flow' && ui.flow === 'signin' ? { screen: 'flow', flow: 'signin', step: ui.step } : null);
+    const from = ui.screen === 'flow' && ui.flow === 'signin' ? { screen: 'flow', flow: 'signin', step: ui.step } : null;
     ui = { screen: 'flow', flow, arg: arg || null, step: 0 };
     if (from) ui.from = from;
     render(1, true);
@@ -896,12 +925,28 @@
     }
     if (!res) { render(0); return; }
     ui = typeof res === 'object' ? Object.assign({ screen: 'flow', step: 0 }, res) : (s.after ? JSON.parse(JSON.stringify(s.after)) : { screen: 'home' });
+    if (ui.tab) { tab = ui.tab; delete ui.tab; }
     render(1, true);
   }
   function back(){
+    if (ui.screen === 'result') { ui = { screen: 'home' }; render(-1); return; }
     if (ui.screen === 'flow' && ui.step > 0) { ui.step -= 1; render(-1, true); return; }
     ui = ui.from ? ui.from : { screen: 'home' };
     render(-1);
+  }
+  /* switching a tab changes only the part under the tabs, with a soft fade */
+  function showTab(x){
+    if (!tabsShown().includes(x)) return;
+    tab = x;
+    const pane = $('stage').querySelector('.pane:not(.leaving)');
+    const body = pane && pane.querySelector('#tabbody');
+    if (!body) { render(0); return; }
+    pane.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    body.innerHTML = tabBody(tab);
+    if (!UI.reduced) { body.classList.remove('fade'); void body.offsetWidth; body.classList.add('fade'); }
+    UI.twice(body.querySelector('#reset'), P('Click again to reset', 'Нажмите ещё раз'), resetDemo);
+    lastHtml = homeHtml();
+    save();
   }
   function resetDemo(){
     if (LIVE.on) { resetLive(); return; }
@@ -1098,8 +1143,7 @@
     if (ds.go === 'next' || ds.go === 'final') { next(); return; }
     if (ds.go === 'back') { back(); return; }
     if (ds.go === 'home') { const fwd = ui.screen === 'result'; ui = { screen: 'home' }; render(fwd ? 1 : -1); return; }
-    if (ds.go === 'file') { const fromSec = ui.screen === 'section'; ui = { screen: 'file' }; render(fromSec ? -1 : 1); return; }
-    if (ds.sec) { ui = { screen: 'section', section: ds.sec, from: { screen: 'file' } }; render(1); return; }
+    if (ds.tab) { showTab(ds.tab); return; }
     if (ds.start) { start(ds.start, ds.arg); return; }
     if (ds.actas) { acting = ds.actas; ui = { screen: 'home' }; render(1); UI.toast(P('You now act as ', 'Вы действуете как ') + cname(acting)); return; }
     if (ds.doc) { DOCS[ds.doc](ds.id); return; }
@@ -1115,6 +1159,7 @@
     if (t.id === 'a_pass') { secret.pass = t.value; return; }
     if (t.dataset.line !== undefined) { const l = basket[Number(t.dataset.line)]; if (l) { l[t.dataset.f] = t.dataset.f === 'specification' ? t.value : (Number(t.value) || ''); saveSoon(); } return; }
     const k = t.dataset.k; if (!k) return;
+    if (marks()[k]) { delete drafts.g_ff[k]; const w = t.closest('.field'); const m = w && w.querySelector('[data-ff]'); if (m) m.remove(); }
     if (t.type === 'radio') { if (!t.checked) return; drafts[dk(k)] = t.value; $('stage').querySelectorAll(`input[name="${t.name}"]`).forEach(x => { const li = x.closest('li'); if (li) li.classList.toggle('on', x.checked); }); saveSoon(); return; }
     drafts[dk(k)] = t.type === 'checkbox' ? t.checked : t.value;
     if (k === 'r_route' || k === 'r_inc') { const el = $('r_docs'); if (el) el.textContent = P('Shipping documents for this route: ', 'Документы к отгрузке по маршруту: ') + docsFor(val('r_route', 'UZ'), val('r_inc', 'DAP')).join('; '); }
@@ -1124,11 +1169,12 @@
   }
   $('stage').addEventListener('input', onInput);
   $('stage').addEventListener('change', onInput);
+  PREFILL.zone($('stage'), files => { window.__prefill = regFiles(files); });
   // Local mode: the company you act as, in the header.
   $('acct').addEventListener('change', e => {
     if (e.target.id !== 'acting' || LIVE.on) return;
     acting = e.target.value;
-    if (ui.screen !== 'file' && ui.screen !== 'section') ui = { screen: 'home' };
+    ui = { screen: 'home' };
     render(0);
   });
   // Enter: next field, and from the last field the step's main button.
@@ -1152,12 +1198,12 @@
     toOtherShort: ['Contract', 'Договор'],
     introTitle: ['One deal, one step at a time', 'Одна сделка, шаг за шагом'],
     introLive: [
-      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. Each browser tab is signed in as one company and shows only its next step.</p><p>Open another tab and sign in as the other side to watch both at once. The demo companies need no password. The company data is made up and the bank data is sandbox data. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
-      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Каждая вкладка браузера входит от имени одной компании и показывает только её следующий шаг.</p><p>Откройте ещё одну вкладку и войдите за другую сторону, чтобы видеть обе сразу. Демо-компаниям пароль не нужен. Данные компаний выдуманы, банковские данные из песочницы. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>'
+      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. Each browser tab is signed in as one company and shows its next step on top, with the whole deal in tabs below.</p><p>Open another tab and sign in as the other side to watch both at once. The demo companies need no password. The company data is made up and the bank data is sandbox data. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
+      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Каждая вкладка браузера входит от имени одной компании и показывает её следующий шаг сверху, а всю сделку во вкладках ниже.</p><p>Откройте ещё одну вкладку и войдите за другую сторону, чтобы видеть обе сразу. Демо-компаниям пароль не нужен. Данные компаний выдуманы, банковские данные из песочницы. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>'
     ],
     introText: [
-      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. The screen always shows the next thing to do for the company you act as, and the Acting as menu switches between them.</p><p>The companies and bank data are made up, and everything stays in this browser. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
-      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Экран всегда показывает следующий шаг для компании, от имени которой вы действуете, а меню «Вы действуете как» переключает компании.</p><p>Компании и банковские данные вымышленные, всё хранится в этом браузере. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>']
+      '<p>This demo walks through one deal between a food producer in Kazakhstan and a buyer in Uzbekistan: request, offers, contract, invoices, bank check and delivery. The screen shows the next thing to do for the company you act as, with the whole deal in tabs below, and the Acting as menu switches between companies.</p><p>The companies and bank data are made up, and everything stays in this browser. The <a href="../">contract generator</a> builds the same contract on its own.</p>',
+      '<p>Демо проводит одну сделку между производителем из Казахстана и покупателем из Узбекистана: запрос, предложения, договор, счета, проверка банка и доставка. Экран показывает следующий шаг для компании, от имени которой вы действуете, а всю сделку во вкладках ниже. Меню «Вы действуете как» переключает компании.</p><p>Компании и банковские данные вымышленные, всё хранится в этом браузере. <a href="../">Генератор договора</a> собирает тот же договор отдельно.</p>']
   });
   function texts(){
     document.title = P('TWH deal room', 'TWH, комната сделки');

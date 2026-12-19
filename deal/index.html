@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=15">
+<link rel="stylesheet" href="../ui.css?v=16">
 </head>
 <body class="deal">
 
@@ -394,11 +394,28 @@
     }
     const figs = figures();
     const ev = myEvents().slice(-5).reverse();
+    top += stagesHtml();
     const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Requests and offers', 'Запросы и предложения');
     // Under the status: the figures as a short list of facts beside the recent activity (stacked on a phone).
     const figsHtml = figs.length ? `<section class="home-figs"><h2 class="h2">${esc(figHead)}</h2>${moneyBar()}<dl class="figs" aria-label="${esc(figHead)}">${figs.map(f => `<div class="fig"><dt class="k">${f.sw ? `<i class="sw ${f.sw}" aria-hidden="true"></i>` : f.ic ? icon(f.ic) : ''}${esc(f.k)}</dt><dd class="v">${f.v}</dd></div>`).join('')}</dl></section>` : '';
     const evHtml = ev.length ? `<section class="home-act"><div class="head head-sm"><h2 class="h2">${esc(P('Recent activity', 'Последние события'))}</h2><a class="textlink" href="#timeline" data-nav="timeline">${esc(P('Full timeline', 'Вся хронология'))}</a></div>${eventRows(ev)}</section>` : '';
     return top + (figsHtml || evHtml ? `<div class="home-grid${figsHtml && evHtml ? '' : ' one'}">${figsHtml}${evHtml}</div>` : '');
+  }
+  /* Where the deal is: five stages, the done ones ticked and the current one marked */
+  function stagesHtml(){
+    if (!W || !me()) return '';
+    const d = DL(), mine = d && myRole();
+    if (d && !mine) return '';
+    let at = 0;
+    if (mine) {
+      const done = d.specs.length && d.specs.every(s => s.status === 'FULFILLED');
+      at = done ? 5 : d.cmrs.length ? 4 : d.contract.status === 'AGREED' ? 3 : 2;
+    } else {
+      const r = W.rfqs.filter(x => (x.buyer_id === acting || x.recipients.some(y => y.supplier_id === acting)) && ['DRAFT', 'SENT'].includes(x.status)).pop();
+      at = r && r.status === 'SENT' ? 1 : 0;
+    }
+    const names = [[P('Request', 'Запрос'), 'request'], [P('Offers', 'Предложения'), 'offer'], [P('Contract', 'Договор'), 'contract'], [P('Payment', 'Оплата'), 'payment'], [P('Delivery', 'Доставка'), 'truck']];
+    return `<ol class="stages" aria-label="${esc(P('Deal stages', 'Этапы сделки'))}">${names.map(([t, k], i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}><span class="st-ic">${icon(i < at ? 'check' : k)}</span><span class="st-t">${esc(t)}</span></li>`).join('')}</ol>`;
   }
   /* Once there is a deal: one thin bar of the contract value, paid and matched first, then awaiting payment. */
   function moneyBar(){
@@ -939,7 +956,7 @@
   const avatar = id => { const c = MARKET.company(W, id) || {}; return `<span class="lead av t-${c.role === 'supplier' ? 'ok' : 'wait'}" aria-hidden="true">${esc(initials(short(id)))}</span>`; };
   /* a product's own shape, so the catalog is not one icon repeated */
   const prodIc = p => { const t = String((p && (p.name || '')) + ' ' + ((p && p.hs) || '')).toLowerCase();
-    return /рулет|roll/.test(t) ? 'roll' : /пряник|gingerbread/.test(t) ? 'cake' : /вафл|wafer/.test(t) ? 'layers' : /печень|biscuit|cookie/.test(t) ? 'cookie' : 'product'; };
+    return /рулет|трубоч|roll/.test(t) ? 'roll' : /пряник|gingerbread/.test(t) ? 'cake' : /вафл|wafer/.test(t) ? 'layers' : /печень|biscuit|cookie/.test(t) ? 'cookie' : 'product'; };
   const tile = (k, tone) => `<span class="lead${tone ? ' t-' + tone : ''}" aria-hidden="true">${icon(k)}</span>`;
   /* the moves that wait on this company, by the place they belong to: those rows read "needs you" */
   const moveItems = () => new Set(myMoves().map(m => m.item).filter(Boolean));
@@ -949,9 +966,12 @@
   const openRows = list => { const mv = moveItems(); return list.length ? `<ul class="rows open">${list.map(x => { const tone = x.st ? (mv.has(x.href) ? 'act' : x.tone || 'wait') : '';
     return `<li><a class="rowlink" href="${esc(hashOf(x.href))}" data-nav="${esc(x.href)}">${x.av ? avatar(x.av) : x.ic ? tile(x.ic) : ''}<span class="main"><span class="t1">${esc(x.t1)}</span>${x.st || x.t2 ? `<span class="t2">${pill(x.st, tone)}${x.t2 ? `<span class="t2t">${esc(x.t2)}</span>` : ''}</span>` : ''}</span>${x.e1 || x.e2 ? `<span class="end">${x.e1 ? `<span class="e1">${esc(x.e1)}</span>` : ''}${x.e2 ? `<span class="e2">${esc(x.e2)}</span>` : ''}</span>` : ''}${chev}</a></li>`; }).join('')}</ul>` : ''; };
   // ['#', 'Title'] starts a titled group, so a long list reads as a few short ones
-  const pairs = list => { let out = '<dl class="facts">';
-    list.filter(x => x && (x[0] === '#' || (x[1] !== '' && x[1] != null))).forEach(([k, v, raw]) => { out += k === '#' ? `</dl><h3 class="grp">${esc(v)}</h3><dl class="facts">` : `<div class="fact"><dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd></div>`; });
-    return (out + '</dl>').replace(/<dl class="facts"><\/dl>/g, ''); };
+  const pairs = list => { const xs = list.filter(x => x && (x[0] === '#' || (x[1] !== '' && x[1] != null)));
+    const row = ([k, v, raw]) => `<div class="fact"><dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd></div>`;
+    if (!xs.some(x => x[0] === '#')) return `<dl class="facts">${xs.map(row).join('')}</dl>`;
+    let out = '', open = false;
+    xs.forEach(x => { if (x[0] === '#') { out += (open ? '</dl></section>' : '') + `<section class="fgroup"><h3 class="grp">${esc(x[1])}</h3><dl class="facts">`; open = true; } else out += row(x); });
+    return `<div class="fgroups">${out}${open ? '</dl></section>' : ''}</div>`; };
   const iconLines = (arr, k) => arr.map(x => `<span class="ln il">${icon(k)}<span>${esc(x)}</span></span>`).join('');
   const lines = arr => arr.map(x => `<span class="ln">${esc(x)}</span>`).join('');
   const navLink = (href, label) => `<a class="textlink inl" href="${esc(hashOf(href))}" data-nav="${esc(href)}">${esc(label)}</a>`;

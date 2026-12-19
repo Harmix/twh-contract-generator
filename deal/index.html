@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=20">
+<link rel="stylesheet" href="../ui.css?v=21">
 </head>
 <body class="deal">
 
@@ -692,7 +692,8 @@
     /* live mode, signed out: email and password on one screen, or a demo company in one click */
     signin: () => {
       if (!LIVE.on || account) return null;
-      const demos = demoList.map(a => `<li><button type="button" data-demo="${esc(a.id)}"><span class="t1" style="display:block">${esc(demoLabel(a))}</span></button></li>`).join('');
+      const demos = demoList.map(a => { const nm = demoLabel(a).replace(/, [^,]*$/, '');
+        return `<li><button type="button" data-demo="${esc(a.id)}"><span class="lead av t-${a.role === 'supplier' ? 'ok' : 'wait'}" aria-hidden="true">${esc(initials(nm))}</span><span class="t1" style="display:block">${esc(demoLabel(a))}</span>${icon('chev', 'chev')}</button></li>`; }).join('');
       return [{ h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
         body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username') + passInput(P('Password', 'Пароль'), 'current-password'),
         check: () => emailOk(val('a_email', '')) ? '' : P('Check the email', 'Проверьте e-mail'),

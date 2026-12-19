@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=10">
+<link rel="stylesheet" href="../ui.css?v=11">
 </head>
 <body class="deal">
 
@@ -234,7 +234,19 @@
     if (e.target.closest && e.target.closest('#who')) { m.hidden || !m.classList.contains('show') ? menu.open() : menu.close(); return; }
     if (!m.hidden && !(e.target.closest && e.target.closest('#menu .modal-box'))) menu.close();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { menu.close(); secMenu(false); } });
+  /* On a phone the section menu is one button with the current section; it opens a short list under it. */
+  function secMenu(open){
+    const nav = $('dnav'); if (!nav) return;
+    const btn = nav.querySelector('.hnav-btn');
+    const on = open === undefined ? !nav.classList.contains('open') : !!open;
+    nav.classList.toggle('open', on);
+    if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('.hnav-btn')) { secMenu(); return; }
+    if (!(e.target.closest && e.target.closest('#dnav'))) secMenu(false);
+  });
 
   /* ---------- documents in the sheet ---------- */
   function openDoc(title, blocks, filename){
@@ -325,38 +337,58 @@
     const ruNames = names.length === 1 ? `«${names[0]}»` : names.length === 2 ? `«${names[0]}» и «${names[1]}»` : `«${names[0]}» и ещё ${names.length - 1}`;
     return P(`Waiting for ${enNames} ${en}.`, `Ждём ${ruw} от ${ruNames}.`);
   }
-  /* Home: your move on top, the deal figures under it, then the latest activity. */
+  /* The engine's waiting line, split for the status block: a label for the state, a short headline, one line under it. */
+  function waitParts(s){
+    let m;
+    if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return { lbl: P('Demo in use', 'Демо занято'), h: P('This demo already has a deal', 'В демо уже идёт сделка'), sub: P('Reset the demo in Companies to start yours.', 'Сбросьте демо в разделе «Компании», чтобы начать свою.') };
+    if ((m = /^Ждём согласования договора от стороны «(.+)»$/.exec(s))) return { lbl: P(`Waiting on the ${n(m[1]).toLowerCase()}`, `Ждём сторону «${m[1]}»`), h: P('Contract approval', 'Согласование договора'), sub: P(`You approved it. The ${n(m[1]).toLowerCase()} reviews it next.`, `Вы согласовали. Дальше договор смотрит сторона «${m[1]}».`) };
+    if ((m = /^Ждём предложений по (\S+) от (\d+) поставщиков \(до (\S+)\)$/.exec(s))) return { lbl: P('Waiting on suppliers', 'Ждём поставщиков'), h: P(`Offers for ${m[1]}`, `Предложения по ${m[1]}`), sub: P(`${m[2]} suppliers can reply until ${date(m[3])}.`, `Поставщиков: ${m[2]}, ответить можно до ${date(m[3])}.`), until: m[3] };
+    if (/^Ваше предложение у покупателя/.test(s)) return { lbl: P('Waiting on the buyer', 'Ждём покупателя'), h: P('Your offer is in', 'Ваше предложение отправлено'), sub: P('The buyer decides which offer to take.', 'Покупатель выбирает, какое предложение принять.') };
+    if (/^Новых запросов нет/.test(s)) return { lbl: P('All clear', 'Всё сделано'), h: P('No new requests', 'Новых запросов нет'), sub: P('Buyers can see your products in the catalog.', 'Покупатели видят ваши товары в каталоге.') };
+    if (/^Сделка уже заключена с другим поставщиком/.test(s)) return { lbl: P('Closed', 'Закрыто'), h: P('This deal went to another supplier', 'Сделка ушла другому поставщику'), sub: P('Your company is not part of it.', 'Ваша компания в ней не участвует.') };
+    return { lbl: P('Waiting on others', 'Ждём других'), h: waitText(s), sub: '' };
+  }
+  /* Home: what matters now in its own block on top, then the figures, then the latest activity, each under its own heading. */
   function homeHtml(){
     if (LIVE.on && !me()) return `<h1 class="q">${esc(P('Your company is not in the demo', 'Вашей компании нет в демо'))}</h1><p class="sub">${esc(P('Sign out and create a new account.', 'Выйдите и создайте новый аккаунт.'))}</p>`;
     const moves = myMoves();
     let top;
     if (moves.length) {
-      top = `<h1 class="q">${esc(P('Your move', 'Ваш ход'))}</h1>
-        <ul class="rows moves">${moves.map((m, i) => `<li><div class="main"><div class="t1">${esc(m.h)}</div>${m.sub ? `<div class="t2">${esc(m.sub)}</div>` : ''}</div><div class="end">${moveBtn(m, i === 0, i === 0 ? 'go' : '')}</div></li>`).join('')}</ul>`;
+      top = `<section class="now move"><h1 class="q lbl">${esc(P('Your move', 'Ваш ход'))}</h1>
+        <ul class="rows moves">${moves.map((m, i) => `<li><div class="main"><div class="t1">${esc(m.h)}</div>${m.sub ? `<div class="t2">${esc(m.sub)}</div>` : ''}</div><div class="end">${moveBtn(m, i === 0, i === 0 ? 'go' : '')}</div></li>`).join('')}</ul></section>`;
     } else {
       const acts = MARKET.nextActions(W, acting);
       const done = !!(DL() && DL().specs.length && DL().specs.every(s => s.status === 'FULFILLED') && myRole());
       const wait = acts.find(a => a.kind === 'wait');
-      const h = done ? P('The deal is complete', 'Сделка завершена') : (wait ? waitText(wait.text) : P('Nothing to do right now', 'Сейчас от вас ничего не требуется'));
-      let sub = done ? P('The goods arrived and every payment matched its invoice.', 'Груз получен, все платежи сверены со счетами.') : '', btn = '';
+      const st = done ? { lbl: P('Complete', 'Завершено'), h: P('The deal is complete', 'Сделка завершена'), sub: P('The goods arrived and every payment matched its invoice.', 'Груз получен, все платежи сверены со счетами.') }
+        : wait ? waitParts(wait.text) : { lbl: P('All clear', 'Всё сделано'), h: P('Nothing to do right now', 'Сейчас от вас ничего не требуется'), sub: '' };
+      let btn = '';
       if (LIVE.on) {
         // Another person has the next step: say who, calmly. Their tab updates by itself.
         const others = done ? [] : liveOthers();
-        if (others.length) sub = waitingLine(others);
-      } else {
+        if (others.length) {
+          if (st.until) {
+            const names = others.map(o => short(o.id));
+            const en = names.length === 1 ? `${names[0]} can` : names.length === 2 ? `${names[0]} and ${names[1]} can` : `${names[0]} and ${names.length - 1} more can`;
+            const ruN = names.length === 1 ? `«${names[0]}» может` : names.length === 2 ? `«${names[0]}» и «${names[1]}» могут` : `«${names[0]}» и ещё ${names.length - 1} могут`;
+            st.sub = P(`${en} reply until ${date(st.until)}.`, `${ruN} ответить до ${date(st.until)}.`);
+          } else st.sub = waitingLine(others);
+        }
+      } else if (!done) {
         // Point to the company that can move the deal now.
         const ids = [DL() && DL().parties.buyer_id, DL() && DL().parties.supplier_id].filter(Boolean).concat(W.companies.map(c => c.id));
-        const next = done ? null : ids.find(id => id !== acting && MARKET.nextActions(W, id).some(a => a.kind !== 'wait'));
+        const next = ids.find(id => id !== acting && MARKET.nextActions(W, id).some(a => a.kind !== 'wait'));
         if (next) {
-          sub = P(`${cname(next)} has the next step.`, `Следующий шаг за «${cname(next)}».`);
+          if (!st.until) st.sub = P(`${cname(next)} has the next step.`, `Следующий шаг за «${cname(next)}».`);
           btn = `<button type="button" class="btn" id="go" data-actas="${esc(next)}">${esc(P('Continue as ', 'Продолжить как ') + cname(next))}</button>`;
         }
       }
-      top = `<h1 class="q">${esc(h)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}${btn ? `<div class="acts">${btn}</div>` : ''}`;
+      top = `<section class="now${done ? ' done' : ''}"><span class="lbl">${esc(st.lbl)}</span><h1 class="q">${esc(st.h)}</h1>${st.sub ? `<p class="sub">${esc(st.sub)}</p>` : ''}${btn ? `<div class="acts">${btn}</div>` : ''}</section>`;
     }
     const figs = figures();
     const ev = myEvents().slice(-4).reverse();
-    return top + (figs.length ? `<div class="figs" role="list" aria-label="${esc(P('Deal figures', 'Цифры сделки'))}"><div class="figs-in">${figs.map(f => `<div class="fig" role="listitem"><span class="k">${esc(f.k)}</span><span class="v">${f.v}</span></div>`).join('')}</div></div>` : '') +
+    const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Your offers', 'Ваши предложения');
+    return top + (figs.length ? `<div class="head head-sm"><h2 class="h2">${esc(figHead)}</h2></div><div class="figs" role="list" aria-label="${esc(figHead)}"><div class="figs-in">${figs.map(f => `<div class="fig" role="listitem"><span class="k">${esc(f.k)}</span><span class="v">${f.v}</span></div>`).join('')}</div></div>` : '') +
       (ev.length ? `<div class="head head-sm"><h2 class="h2">${esc(P('Recent activity', 'Последние события'))}</h2><a class="textlink" href="#timeline" data-nav="timeline">${esc(P('Full timeline', 'Вся хронология'))}</a></div>${eventRows(ev)}` : '');
   }
   /* Money for the figures row: the number large, the currency small beside it. */
@@ -1204,13 +1236,13 @@
     let html = '';
     if (on) {
       const cur = secOf(ui);
-      html = SECS.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${esc(secTitle(x))}</a>`).join('');
+      const links = SECS.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${esc(secTitle(x))}</a>`).join('');
+      // the button shows only on a phone: the current section, a tap lists them all
+      html = `<button type="button" class="hnav-btn" aria-expanded="false" aria-controls="dnavList"><svg class="i-menu" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><svg class="i-x" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>${esc(secTitle(cur))}</span></button><div class="hnav-list" id="dnavList">${links}</div>`;
     }
     if (nav.dataset.html !== html) {
       nav.innerHTML = html; nav.dataset.html = html;
-      // on a phone the menu row scrolls: keep the current section in view
-      const a = nav.querySelector('a.on');
-      if (a && nav.scrollWidth > nav.clientWidth) { const left = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2; try { nav.scrollTo({ left, behavior: UI.reduced ? 'auto' : 'smooth' }); } catch(e){ nav.scrollLeft = left; } }
+      nav.classList.remove('open');
     }
     nav.hidden = !html;
     document.querySelector('.top').classList.toggle('has-nav', !!html);
@@ -1565,7 +1597,7 @@
     if (!a || e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (a.closest('.leaving')) return;
-    menu.close();
+    menu.close(); secMenu(false);
     navigate(a.dataset.nav, true);
   });
   // Typing is saved at once (with a short delay); basket lines live in the basket itself.

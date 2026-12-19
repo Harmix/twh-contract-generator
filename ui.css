@@ -293,6 +293,8 @@ body.deal .modal-box{margin-right:max(0px,calc((100vw - 1280px) / 2))}
 .hnav a.dim{color:var(--border-strong)}
 .hnav a.on{color:var(--ink);text-decoration-color:var(--ink)}
 .hnav a:focus-visible{outline:2px solid var(--info-border);outline-offset:2px;border-radius:var(--r-xs)}
+.hnav-list{display:flex;align-items:center;gap:20px}
+.hnav-btn{display:none}
 /* one row when there is room: wordmark, menu, then the right side with a short generator link */
 @media (min-width:1361px){
   body.deal .top-in{max-width:1320px}
@@ -319,6 +321,24 @@ body.deal .modal-box{margin-right:max(0px,calc((100vw - 1280px) / 2))}
   body.deal .hnav::-webkit-scrollbar{display:none}
   body.deal .hnav a{height:48px}
 }
+/* on a phone: one button with the current section, the full list opens under it, nothing scrolls sideways */
+@media (max-width:720px){
+  body.deal .hnav{position:relative;overflow:visible;height:52px}
+  .hnav-btn{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 14px 0 0;border:0;background:none;cursor:pointer;
+    font:500 16px/1.4 var(--font);color:var(--ink);-webkit-tap-highlight-color:transparent}
+  .hnav-btn:focus-visible{outline:2px solid var(--info-border);outline-offset:2px;border-radius:var(--r-xs)}
+  .hnav-btn .i-x{display:none}
+  .hnav.open .hnav-btn .i-x{display:block}
+  .hnav.open .hnav-btn .i-menu{display:none}
+  .hnav-list{position:absolute;left:0;right:0;top:100%;z-index:35;flex-direction:column;align-items:stretch;gap:0;margin-top:1px;padding:6px 0;
+    background:var(--canvas);border:1px solid var(--hairline);border-radius:var(--r-lg);
+    opacity:0;visibility:hidden;transform:translateY(-6px);pointer-events:none;
+    transition:opacity 220ms var(--ease),transform 280ms var(--ease),visibility 0s linear 280ms}
+  .hnav.open .hnav-list{opacity:1;visibility:visible;transform:none;pointer-events:auto;transition:opacity 220ms var(--ease),transform 280ms var(--ease),visibility 0s}
+  body.deal .hnav .hnav-list a{height:48px;padding:0 20px;text-decoration:none;border-radius:0}
+  body.deal .hnav .hnav-list a.on{background:var(--surface-soft);color:var(--ink);font-weight:600}
+  body.deal .hnav .hnav-list a:hover{background:var(--surface-soft)}
+}
 body.deal .dock-in{max-width:760px}
 
 /* section and home headings with their buttons on the right */
@@ -337,8 +357,21 @@ body.deal .dock-in{max-width:760px}
 .rows.moves .t2{font-size:14px;margin-top:6px}
 .rows.moves .end .btn{min-width:180px}
 
+/* home: what matters now sits in its own block, apart from the figures and the activity */
+.now{background:var(--surface-soft);border:1px solid var(--hairline);border-radius:var(--r-lg);padding:24px 28px 26px;margin:0}
+.now.move{background:var(--cream);border-color:var(--cream);padding-bottom:8px}
+.now .lbl{display:block;font:500 14px/1.4 var(--font);letter-spacing:0;color:var(--muted);margin:0 0 6px}
+.now>.q:not(.lbl){font-size:28px;line-height:1.25;margin:0}
+.now .sub{margin:8px 0 0;font-size:16px;line-height:1.45;color:var(--body)}
+.now .acts{margin:20px 0 0}
+.now .rows{border-top:0;margin:0}
+.now.move .rows>li{border-color:rgba(24,29,38,.12)}
+.now.move .rows>li:last-child{border-bottom:0}
+.now.move .rows>li:first-child{padding-top:10px}
+.now+.head-sm{margin-top:40px}
+
 /* the deal figures: plain labels and large numbers between hairlines */
-.figs{overflow:hidden;margin:40px 0 8px;border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline)}
+.figs{overflow:hidden;margin:0 0 8px;border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline)}
 .figs-in{display:flex;flex-wrap:wrap;margin-left:-25px}
 .fig{flex:1 1 180px;min-width:0;padding:18px 24px 20px;border-left:1px solid var(--hairline)}
 .fig .k{display:block;font-size:13px;color:var(--muted);line-height:1.4;margin-bottom:8px}
@@ -380,7 +413,10 @@ body.deal .dock-in{max-width:760px}
   .rows.moves>li{gap:14px}
   .rows.moves .end{width:100%}
   .rows.moves .end .btn{width:100%;min-width:0}
-  .figs{margin-top:32px}
+  .now{padding:20px 20px 22px}
+  .now.move{padding-bottom:4px}
+  .now>.q:not(.lbl){font-size:24px}
+  .now+.head-sm{margin-top:32px}
   .fig{flex-basis:50%;padding:14px 16px 16px 24px}
   .fig .num{font-size:22px}
   .rowlink{gap:12px}

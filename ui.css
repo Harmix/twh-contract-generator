@@ -124,7 +124,7 @@ p{margin:0}
 .home-tabs{margin-top:48px;padding-top:20px;border-top:1px solid var(--hairline)}
 
 /* fields side by side */
-.row,.row3{display:grid;gap:0 12px;align-items:end}
+.row,.row3{display:grid;gap:0 12px;align-items:start}
 .row{grid-template-columns:repeat(2,minmax(0,1fr))}
 .row3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .row>.field,.row3>.field{min-width:0}

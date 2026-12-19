@@ -576,6 +576,7 @@ h3.grp{font:500 13px/1.4 var(--font);color:var(--muted);letter-spacing:.2px;marg
   .hnav a.on .mi{color:var(--ink)}
 }
 @media (max-width:520px){
+  .rowlink:has(.lead.av) .end{display:none}
   .now{flex-direction:column;gap:12px}
   .ihead .q{font-size:25px}
   .ihead .lead{width:40px;height:40px}

@@ -1204,7 +1204,7 @@
     let html = '';
     if (on) {
       const cur = secOf(ui);
-      html = SECS.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'empty' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${esc(secTitle(x))}</a>`).join('');
+      html = SECS.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${esc(secTitle(x))}</a>`).join('');
     }
     if (nav.dataset.html !== html) {
       nav.innerHTML = html; nav.dataset.html = html;

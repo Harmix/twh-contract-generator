@@ -37,7 +37,7 @@ for (const t of ['CIF', 'CIP']) {
 }
 
 group('Растаможка ввоза');
-ok('ЕАЭС (Россия): не требуется', E.derive(s({ route: 'RU' })).importCustoms === 'none');
+ok('ЕАЭС (Армения): не требуется', E.derive(s({ route: 'AM' })).importCustoms === 'none');
 ok('ЕАЭС (Кыргызстан): не требуется', E.derive(s({ route: 'KG' })).importCustoms === 'none');
 ok('Узбекистан, DAP: Покупатель', E.derive(s({ route: 'UZ', incoterms: 'DAP' })).importCustoms === 'buyer');
 ok('Узбекистан, DDP: Поставщик', E.derive(s({ route: 'UZ', incoterms: 'DDP' })).importCustoms === 'supplier');
@@ -59,13 +59,13 @@ ok('зерно → фитосанитарный обязателен', ids(grain
 
 group('Сертификат происхождения по маршруту');
 const cert = st => E.derive(s(st)).documents.find(d => d.id === '5.1.4');
-ok('СНГ → СТ-1', cert({ route: 'RU' }).ru.includes('СТ-1'));
+ok('СНГ → СТ-1', cert({ route: 'AM' }).ru.includes('СТ-1'));
 ok('дальнее зарубежье → Form A', cert({ route: 'OTHER' }).ru.includes('Form A'));
-ok('ЕАЭС (РФ): по запросу Покупателя', cert({ route: 'RU' }).optional === true && cert({ route: 'RU' }).ru.includes('по запросу'));
+ok('ЕАЭС (AM): по запросу Покупателя', cert({ route: 'AM' }).optional === true && cert({ route: 'AM' }).ru.includes('по запросу'));
 ok('ЕАЭС (KG): по запросу Покупателя', cert({ route: 'KG' }).optional === true);
 ok('Узбекистан: обязателен', cert({ route: 'UZ' }).optional === false && !cert({ route: 'UZ' }).ru.includes('по запросу'));
 ok('дальнее зарубежье: обязателен', cert({ route: 'OTHER' }).optional === false);
-ok('EN тоже помечен', cert({ route: 'RU' }).en.includes('Buyer’s request'));
+ok('EN тоже помечен', cert({ route: 'AM' }).en.includes('Buyer’s request'));
 
 group('Транспорт');
 ok('авто → CMR, без коносамента', ids(E.derive(s({ transport: 'road' }))).includes('5.1.3') && !ids(E.derive(s({ transport: 'road' }))).includes('5.1.3b'));
@@ -78,7 +78,7 @@ for (const r of Object.keys(RULES.routes)) {
   ok(`${r}: право и место заполнены`, !!d.law.ru && !!d.seat.ru && !!d.arbitration.ru);
 }
 ok('дальнее зарубежье → ICC', E.derive(s({ route: 'OTHER' })).arbitration.ru.includes('ICC'));
-ok('СНГ → МЦАРС', E.derive(s({ route: 'RU' })).arbitration.ru.includes('МЦАРС'));
+ok('СНГ → МЦАРС', E.derive(s({ route: 'AM' })).arbitration.ru.includes('МЦАРС'));
 
 group('Сумма и пропись');
 const d1 = E.derive(s());
@@ -94,19 +94,19 @@ ok('21 → двадцать один доллар', w(21, 'USD').ru.startsWith('
 ok('1000 → одна тысяча', w(1000, 'KZT').ru.startsWith('Одна тысяча тенге'), w(1000, 'KZT').ru);
 ok('2000 → две тысячи', w(2000, 'KZT').ru.startsWith('Две тысячи тенге'), w(2000, 'KZT').ru);
 ok('5000 → пять тысяч', w(5000, 'KZT').ru.startsWith('Пять тысяч тенге'), w(5000, 'KZT').ru);
-ok('копейки считаются', w(1234.56, 'RUB').ru.endsWith('56 копеек'), w(1234.56, 'RUB').ru);
-ok('одна копейка', w(0.01, 'RUB').ru.endsWith('01 копейка'), w(0.01, 'RUB').ru);
+ok('тиыны считаются', w(1234.56, 'KZT').ru.endsWith('56 тиынов'), w(1234.56, 'KZT').ru);
+ok('один тиын', w(0.01, 'KZT').ru.endsWith('01 тиын'), w(0.01, 'KZT').ru);
 ok('1 234 567 EN', w(1234567, 'USD').en.startsWith('One million two hundred and thirty-four thousand five hundred and sixty-seven'), w(1234567, 'USD').en);
 
 group('Предупреждения');
 ok('сумма > 50k → совет про аккредитив', E.derive(s({ quantity: 30000 })).warnings.some(x => x.includes('аккредитив')));
 ok('пищёвка без срока годности → предупреждение', E.derive(s({ shelf_life_value: '' })).warnings.some(x => x.includes('срок годности')));
-ok('DAP внутри ЕАЭС → пояснение', E.derive(s({ route: 'RU' })).warnings.some(x => x.includes('ЕАЭС')));
+ok('DAP внутри ЕАЭС → пояснение', E.derive(s({ route: 'KG' })).warnings.some(x => x.includes('ЕАЭС')));
 
 group('Открытые и закрытые вопросы');
 ok('вопрос про EN текст всё ещё открыт', E.derive(s()).questions.some(q => q.id === 'en_text'));
 ok('решённые вопросы больше не показываются',
-  !E.derive(s({ route: 'RU' })).questions.some(q => ['st1_eaeu', 'eaeu_customs', 'vat_export', 'insurance_dap'].includes(q.id)));
+  !E.derive(s({ route: 'KG' })).questions.some(q => ['st1_eaeu', 'eaeu_customs', 'vat_export', 'insurance_dap'].includes(q.id)));
 ok('решения зафиксированы в rules.settled', RULES.settled.length === 4);
 ok('у каждого решения есть дата', RULES.settled.every(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date)));
 
@@ -125,10 +125,10 @@ ok('гарантия вместо срока годности для промт�
   E.buildContract(s({ category: 'other', warranty_months: 12 })).blocks
     .map(b => b.ru || '').join(' ').includes('Гарантийный срок'));
 ok('ЕАЭС: в ст. 4.2 формулировка про единую таможенную территорию',
-  E.buildContract(s({ route: 'RU' })).blocks.map(b => b.ru || '').join(' ')
+  E.buildContract(s({ route: 'AM' })).blocks.map(b => b.ru || '').join(' ')
     .includes('единой таможенной территории Евразийского экономического союза'));
 ok('ЕАЭС: слова «Покупатель растаможивает» нет',
-  !/ввоза обеспечивает Покупатель/.test(E.buildContract(s({ route: 'RU' })).blocks.map(b => b.ru || '').join(' ')));
+  !/ввоза обеспечивает Покупатель/.test(E.buildContract(s({ route: 'AM' })).blocks.map(b => b.ru || '').join(' ')));
 ok('вне ЕАЭС растаможка ввоза осталась на Покупателе',
   /ввоза обеспечивает Покупатель/.test(E.buildContract(s({ route: 'UZ' })).blocks.map(b => b.ru || '').join(' ')));
 ok('условия оплаты 30/70 попали в текст', text.includes('30% (тридцать процентов)'));

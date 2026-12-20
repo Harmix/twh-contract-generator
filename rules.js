@@ -107,26 +107,11 @@ const RULES = {
 
   /* I.6 — направления поставки из Казахстана. */
   routes: {
-    RU: {
-      name_ru: 'Россия', name_en: 'Russia', eaeu: true, cis_fta: true,
-      law_ru: 'Право Республики Казахстан', law_en: 'Law of the Republic of Kazakhstan',
-      arbitration_ru: 'МЦАРС при ТПП РК (альтернатива по соглашению сторон: МКАС при ТПП РФ)',
-      arbitration_en: 'IAC at the Chamber of Commerce of Kazakhstan (alternative: ICAC at the RF CCI)',
-      seat_ru: 'Алматы, Казахстан', seat_en: 'Almaty, Kazakhstan',
-      cert_origin: 'ST1'
-    },
     KG: {
       name_ru: 'Кыргызстан', name_en: 'Kyrgyzstan', eaeu: true, cis_fta: true,
       law_ru: 'Право Республики Казахстан', law_en: 'Law of the Republic of Kazakhstan',
       arbitration_ru: 'МЦАРС при ТПП РК (альтернатива: КТМС, Бишкек)',
       arbitration_en: 'IAC at the Chamber of Commerce of Kazakhstan (alternative: KTMS, Bishkek)',
-      seat_ru: 'Алматы, Казахстан', seat_en: 'Almaty, Kazakhstan',
-      cert_origin: 'ST1'
-    },
-    BY: {
-      name_ru: 'Беларусь', name_en: 'Belarus', eaeu: true, cis_fta: true,
-      law_ru: 'Право Республики Казахстан', law_en: 'Law of the Republic of Kazakhstan',
-      arbitration_ru: 'МЦАРС при ТПП РК', arbitration_en: 'IAC at the Chamber of Commerce of Kazakhstan',
       seat_ru: 'Алматы, Казахстан', seat_en: 'Almaty, Kazakhstan',
       cert_origin: 'ST1'
     },
@@ -266,8 +251,7 @@ const RULES = {
   currencies: [
     { code: 'USD', ru_one: 'доллар США', ru_few: 'доллара США', ru_many: 'долларов США', gender: 'm', minor_ru: ['цент', 'цента', 'центов'], en: 'US Dollars', en_minor: 'cents' },
     { code: 'EUR', ru_one: 'евро', ru_few: 'евро', ru_many: 'евро', gender: 'm', minor_ru: ['цент', 'цента', 'центов'], en: 'Euro', en_minor: 'cents' },
-    { code: 'KZT', ru_one: 'тенге', ru_few: 'тенге', ru_many: 'тенге', gender: 'm', minor_ru: ['тиын', 'тиына', 'тиынов'], en: 'Kazakhstani Tenge', en_minor: 'tiyn' },
-    { code: 'RUB', ru_one: 'рубль', ru_few: 'рубля', ru_many: 'рублей', gender: 'm', minor_ru: ['копейка', 'копейки', 'копеек'], en: 'Russian Roubles', en_minor: 'kopecks' }
+    { code: 'KZT', ru_one: 'тенге', ru_few: 'тенге', ru_many: 'тенге', gender: 'm', minor_ru: ['тиын', 'тиына', 'тиынов'], en: 'Kazakhstani Tenge', en_minor: 'tiyn' }
   ],
 
   vat_modes: [
@@ -299,7 +283,7 @@ const RULES = {
   settled: [
     {
       id: 'st1_eaeu', date: '2026-09-06',
-      decision: 'СТ-1 внутри ЕАЭС (РФ, KG, BY, AM) — по запросу Покупателя, не обязателен. Обязателен вне ЕАЭС: Узбекистан, Китай, дальнее зарубежье.'
+      decision: 'СТ-1 внутри ЕАЭС (KG, AM) — по запросу Покупателя, не обязателен. Обязателен вне ЕАЭС: Узбекистан, Китай, дальнее зарубежье.'
     },
     {
       id: 'eaeu_customs', date: '2026-09-06',

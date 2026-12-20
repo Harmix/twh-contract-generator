@@ -101,11 +101,11 @@ function names(text) {
 }
 const COUNTRIES = [
   [/казахстан|kazakhstan/i, 'Казахстан'], [/узбекистан|uzbekistan/i, 'Узбекистан'], [/кыргызстан|киргизи|kyrgyz/i, 'Кыргызстан'],
-  [/росси|russia/i, 'Россия'], [/таджикистан|tajikistan/i, 'Таджикистан'], [/беларус|belarus/i, 'Беларусь'], [/армени|armenia/i, 'Армения']
+  [/таджикистан|tajikistan/i, 'Таджикистан'], [/армени|armenia/i, 'Армения']
 ];
 const countryIn = s => { for (const [re, c] of COUNTRIES) if (re.test(s || '')) return c; return ''; };
 const CITIES = { almaty: 'Алматы', astana: 'Астана', taraz: 'Тараз', shymkent: 'Шымкент', karaganda: 'Караганда', tashkent: 'Ташкент', samarkand: 'Самарканд',
-  bukhara: 'Бухара', namangan: 'Наманган', bishkek: 'Бишкек', moscow: 'Москва', minsk: 'Минск', dushanbe: 'Душанбе', yerevan: 'Ереван' };
+  bukhara: 'Бухара', namangan: 'Наманган', bishkek: 'Бишкек', dushanbe: 'Душанбе', yerevan: 'Ереван' };
 function cityOf(addr) {
   if (!addr) return '';
   let m = /(?:^|[\s,])(?:г\.|город)\s*([А-ЯЁ][а-яё]+(?:-[А-ЯЁа-яё][а-яё]+)?)/.exec(addr);
@@ -184,7 +184,7 @@ function details(seg, name) {
   const par = nm ? new RegExp('\\(\\s*([^,()]{3,30})[,)]').exec(seg.slice(seg.indexOf(nm) + nm.length, seg.indexOf(nm) + nm.length + 60)) : null;
   if (par) country = countryIn(par[1]);
   if (!country) country = countryIn(addr);
-  if (!country && iban) country = { KZ: 'Казахстан', UZ: 'Узбекистан', KG: 'Кыргызстан', RU: 'Россия', BY: 'Беларусь', AM: 'Армения', TJ: 'Таджикистан' }[iban.slice(0, 2)] || '';
+  if (!country && iban) country = { KZ: 'Казахстан', UZ: 'Узбекистан', KG: 'Кыргызстан', AM: 'Армения', TJ: 'Таджикистан' }[iban.slice(0, 2)] || '';
   if (!country && reg) country = reg.kind === 'БИН' || reg.kind === 'ИИН' ? 'Казахстан' : (reg.kind === 'ИНН' && reg.digits.length === 9 ? 'Узбекистан' : '');
   if (country) d.country = country;
   return d;
@@ -248,14 +248,13 @@ function goodsOf(t) {
   m = /(?:количество|кол-во|quantity|qty|net\s+weight|вес\s+нетто)[^\d\n]{0,40}?(\d[\d \u00a0\u202f]*(?:[.,]\d+)?)[ \t]*(кг|kg|килограмм[а-яё]*|тонн[а-яё]*|tonnes?|tons?|mt|т\.?|шт\.?|pcs|штук)(?![a-zа-яё])/i.exec(t);
   if (m) { const q = num(m[1]), u = unitNorm(m[2]); if (q && Number(q) > 0) { g.quantity = q; if (u) g.unit = u; } }
   m = /(?:цена\s+за\s+(?:единицу|ед\.?|1\s*(?:кг|kg|т|шт))|unit\s+price|price\s+per\s+(?:kg|unit|ton|tonne))[^\d\n]{0,40}?(\d[\d \u00a0]*(?:[.,]\d+)?)/i.exec(t)
-    || /(\d+[.,]\d{1,4})\s*(?:USD|EUR|KZT|RUB|\$|долл[а-яё]*)?\s*(?:\/|per|за)\s*(?:кг|kg)(?![a-zа-яё])/i.exec(t);
+    || /(\d+[.,]\d{1,4})\s*(?:USD|EUR|KZT|\$|долл[а-яё]*)?\s*(?:\/|per|за)\s*(?:кг|kg)(?![a-zа-яё])/i.exec(t);
   if (m) { const p = num(m[1]); if (p && Number(p) > 0) g.unit_price = p; }
   const count = {};
   const bump = (c, n) => { count[c] = (count[c] || 0) + n; };
   bump('USD', (t.match(/\bUSD\b|доллар[а-яё]*\s+США|US\s+dollars?|\$/gi) || []).length);
   bump('EUR', (t.match(/\bEUR\b|евро(?![а-яё])/gi) || []).length);
   bump('KZT', (t.match(/\bKZT\b|тенге(?![а-яё])/gi) || []).length);
-  bump('RUB', (t.match(/\bRUB\b|рубл[а-яё]*/gi) || []).length);
   const cur = Object.entries(count).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1])[0];
   if (cur) g.currency = cur[0];
   m = /\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/.exec(t);

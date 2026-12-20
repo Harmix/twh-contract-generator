@@ -8,6 +8,7 @@ module.exports = L.route({
     const s = await L.needSession(req);
     for (let attempt = 0; attempt < 5; attempt++) {
       const cur = await L.ensureSeeded();
+      if (attempt === 0) await L.syncDemoAccounts();
       const now = L.nowIso();
       let W = L.MARKET.createWorkspace(L.SEED, now);
       const map = [];

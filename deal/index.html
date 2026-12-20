@@ -19,15 +19,15 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TradingWays Hub","applicationCategory":"BusinessApplication","operatingSystem":"Web browser","url":"https://twh-contract-generator.vercel.app/deal/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/Harmix/twh-contract-generator","description":"A deal room demo for B2B food trade between Kazakhstan and Uzbekistan: catalog, request for quotation, scored supplier matching, offers, a Russian and English supply contract, specifications, invoices, payment checks against a bank statement in the format of Alatau City Bank's Business API with generated sandbox data, and CMR transport documents."}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What happens in the TWH deal room?","acceptedAnswer":{"@type":"Answer","text":"One whole deal between a buyer in Uzbekistan and suppliers in Kazakhstan. The buyer picks products and sends a request for quotation, the system scores the suppliers that carry those products, a supplier sends an offer, and accepting it creates the contract and the first specification without typing anything twice."}},{"@type":"Question","name":"How are suppliers matched?","acceptedAnswer":{"@type":"Answer","text":"Each supplier gets a score out of 100 from six factors: whether it carries every item, the certificates the buyer asked for, lead time against the delivery date, catalog price against the target price, minimum order, and experience on the route. The buyer sees why each supplier got its score."}},{"@type":"Question","name":"How does the bank check work?","acceptedAnswer":{"@type":"Answer","text":"The supplier connects a bank statement in the format of Alatau City Bank's Business API. In the demo the statement is generated sandbox data. Incoming transfers are matched to invoices by account, currency, amount, payer and date, and TWH never holds or moves money."}},{"@type":"Question","name":"Is the data real?","acceptedAnswer":{"@type":"Answer","text":"No. All demo data is made up. Each browser tab signs in as one demo company or an account you create, so two tabs can show the buyer and the supplier side by side. Without the server the demo runs only in your browser."}}]}</script>
 <script src="../jszip.min.js?v=7"></script>
-<script src="../rules.js?v=7"></script>
+<script src="../rules.js?v=8"></script>
 <script src="../engine.js?v=7"></script>
 <script src="../docx.js?v=7"></script>
 <script src="../deal-engine.js?v=7"></script>
-<script src="../bank-alatau.js?v=8"></script>
+<script src="../bank-alatau.js?v=9"></script>
 <script src="../rfq-engine.js?v=7"></script>
-<script src="../ui.js?v=10"></script>
-<script src="../prefill.js?v=1"></script>
-<script src="seed.js?v=2"></script>
+<script src="../ui.js?v=11"></script>
+<script src="../prefill.js?v=2"></script>
+<script src="seed.js?v=3"></script>
 <script src="api.js?v=2"></script>
 <link rel="stylesheet" href="../ui.css?v=24">
 </head>
@@ -471,7 +471,7 @@
   const routesList = () => Object.entries(RULES.routes).map(([k, r]) => [k, P(r.name_en, r.name_ru)]);
   const presetList = () => RULES.payment_presets.map(p => [p.id, UI.preset(p.id)]);
   const roadInc = () => Object.keys(RULES.incoterms).filter(k => RULES.incoterms[k].road_ok).map(k => [k, k + ', ' + P(RULES.incoterms[k].name_en, RULES.incoterms[k].name_ru)]);
-  const COUNTRIES = ['Казахстан', 'Узбекистан', 'Кыргызстан', 'Россия', 'Таджикистан', 'Другая'];
+  const COUNTRIES = ['Казахстан', 'Узбекистан', 'Кыргызстан', 'Таджикистан', 'Армения', 'Другая'];
   const productLine = p => P(`${n(p.description)}. Min. order ${num(p.moq)} ${n(p.unit)}, keeps ${p.shelf_life_months || 0} months, ${n(p.standard)}`, `${n(p.description)}. Мин. партия ${num(p.moq)} ${n(p.unit)}, срок годности ${p.shelf_life_months || 0} мес., ${n(p.standard)}`);
   const lineName = l => n(l.name);
   function docsFor(route, inc){
@@ -539,7 +539,7 @@
           body: row(select('r_route', P('Destination country', 'Страна назначения'), routesList(), 'UZ'), select('r_inc', P('Incoterms', 'Incoterms'), roadInc(), 'DAP')) +
             input('r_place', P('Delivery place', 'Место поставки'), 'г. Ташкент, ул. Амира Темура 15, склад Покупателя') +
             row(input('r_del', P('Delivery by', 'Поставка до'), plusDays(30), 'date'), input('r_dead', P('Offers due by', 'Предложения до'), plusDays(3), 'date')) +
-            row(select('r_cur', P('Currency', 'Валюта'), [['USD','USD'],['EUR','EUR'],['KZT','KZT'],['RUB','RUB']], 'USD'), select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70')) +
+            row(select('r_cur', P('Currency', 'Валюта'), [['USD','USD'],['EUR','EUR'],['KZT','KZT']], 'USD'), select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70')) +
             `<p class="small" data-hint="r_pay" style="margin:-8px 0 24px">${esc(UI.preset(val('r_pay', '30_70'), true))}</p>` +
             `<h2 class="h2">${esc(P('What must the supplier have?', 'Что должно быть у поставщика?'))}</h2><div class="checks">${MARKET.COMPLIANCE.map(c => check('comp:' + c.id, UI.comp(c.id), ['eaeu_decl', 'shelf_75'].includes(c.id))).join('')}</div>
             <p class="small" id="r_docs" style="margin:0 0 24px">${esc(P('Shipping documents for this route: ', 'Документы к отгрузке по маршруту: ') + docsFor(route, inc).join('; '))}</p>`,

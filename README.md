@@ -50,7 +50,7 @@
 
 Демо-аккаунты создаются при первом обращении, по одному на компанию из `deal/seed.js`,
 адреса на зарезервированном домене example.com, пароля у них нет:
-`vostok.buyer@example.com`, `alatau.supplier@example.com`, `taraz.supplier@example.com`,
+`samarkand.buyer@example.com`, `alatau.supplier@example.com`, `taraz.supplier@example.com`,
 `shymkent.supplier@example.com`. Регистрация на example.com закрыта.
 
 | Эндпоинт | Что делает |

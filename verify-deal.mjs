@@ -28,12 +28,12 @@ const seed = (preset = '30_70') => ({
   delivery_place: 'г. Ташкент, склад Покупателя',
   companies: {
     supplier: { name: 'ТОО «Алатау»', country: 'Казахстан', reg: 'БИН 1', rep: 'А.К.', address: 'Алматы', bank: 'Halyk', iban: 'KZ11', swift: 'HSBKKZKX' },
-    buyer: { name: 'ООО «Восток»', country: 'Узбекистан', reg: 'ИНН 2', rep: 'Ш.Р.', address: 'Ташкент', bank: 'Ипотека', iban: 'UZ22', swift: 'IPTBUZ22' }
+    buyer: { name: 'ООО «Самарканд»', country: 'Узбекистан', reg: 'ИНН 2', rep: 'Ш.Р.', address: 'Ташкент', bank: 'Ипотека', iban: 'UZ22', swift: 'IPTBUZ22' }
   }
 });
 const items = [
-  { name: 'Вафли «Артек»', hs: '1905.32', unit: 'кг', qty: 10000, price: 2.35 },
-  { name: 'Печенье «Юбилейное»', hs: '1905.31', unit: 'кг', qty: 6000, price: 1.9 }
+  { name: 'Вафли «Алтын»', hs: '1905.32', unit: 'кг', qty: 10000, price: 2.35 },
+  { name: 'Печенье «Медеу»', hs: '1905.31', unit: 'кг', qty: 6000, price: 1.9 }
 ];
 const agreed = (preset) => {
   let s = D.createDeal(seed(preset), T(1));
@@ -184,7 +184,7 @@ group('Документы');
   const inv = txt(D.invoiceBlocks(s, 'inv1'));
   ok('счёт: реквизиты из снимка и референс платежа', inv.includes('KZ11') && inv.includes('PAY-0001'));
   const cmr = txt(D.cmrBlocks(s, 'cmr1'));
-  ok('CMR: отправитель, получатель, товары, ссылка на спецификацию', cmr.includes('Алатау') && cmr.includes('Восток') && cmr.includes('Вафли') && cmr.includes('Спецификация №1'));
+  ok('CMR: отправитель, получатель, товары, ссылка на спецификацию', cmr.includes('Алатау') && cmr.includes('Самарканд') && cmr.includes('Вафли') && cmr.includes('Спецификация №1'));
   ok('у каждого абзаца документов есть английский текст',
     [...D.specBlocks(s, 'spec1'), ...D.invoiceBlocks(s, 'inv1'), ...D.cmrBlocks(s, 'cmr1')].filter(b => b.type === 'p').every(b => b.en && b.en.length > 5));
 }

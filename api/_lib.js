@@ -174,6 +174,17 @@ async function ensureSeeded() {
            on conflict (email) do nothing`, [JSON.stringify(accs)]);
   return readWorkspace();
 }
+/* After the seed changes (a renamed demo company gets a new demo email): add the missing demo
+   accounts and unlink demo accounts that no longer match a seed company, so they drop off the list. */
+async function syncDemoAccounts() {
+  const emails = SEED.companies.map(demoEmail);
+  const accs = SEED.companies.map(c => ({ email: demoEmail(c), name: demoName(c), company_id: '', company: c }));
+  await q(`insert into twh_demo_accounts (email, name, company_id, company, is_demo)
+           select x.email, x.name, x.company_id, x.company, true
+           from jsonb_to_recordset($1::jsonb) as x(email text, name text, company_id text, company jsonb)
+           on conflict (email) do nothing`, [JSON.stringify(accs)]);
+  await q(`update twh_demo_accounts set company_id = '' where is_demo and not (email = any($1::text[]))`, [emails]);
+}
 const looksLikeWorkspace = d => !!(d && typeof d === 'object' && !Array.isArray(d) && d.v === 4 &&
   Array.isArray(d.companies) && Array.isArray(d.catalog) && Array.isArray(d.rfqs) && Array.isArray(d.offers) && Array.isArray(d.events));
 
@@ -197,6 +208,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 module.exports = {
   q, setQuery, dbReady, ApiError, send, route, query, readBody, sameOrigin,
   hashPassword, verifyPassword, sha256, createSession, bearer, session, needSession, publicAccount,
-  readWorkspace, readVersion, ensureSeeded, looksLikeWorkspace, cleanCompany, isDealError, demoEmail,
+  readWorkspace, readVersion, ensureSeeded, syncDemoAccounts, looksLikeWorkspace, cleanCompany, isDealError, demoEmail,
   normEmail, EMAIL_RE, UUID_RE, nowIso, MARKET, SEED, WS_ID
 };

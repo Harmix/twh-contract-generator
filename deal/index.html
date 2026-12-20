@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=22">
+<link rel="stylesheet" href="../ui.css?v=23">
 </head>
 <body class="deal">
 
@@ -360,7 +360,7 @@
     const moves = myMoves();
     let top;
     if (moves.length) {
-      top = `<section class="now move"><span class="now-ic t-act" aria-hidden="true">${icon('move')}</span><div class="now-b"><h1 class="q lbl">${esc(P('Your move', 'Ваш ход'))}</h1>
+      top = `<section class="now move"><div class="now-b"><h1 class="q lbl">${esc(P('Your move', 'Ваш ход'))}</h1>
         <ul class="rows moves">${moves.map((m, i) => `<li><div class="main"><div class="t1">${esc(m.h)}</div>${m.sub ? `<div class="t2">${esc(m.sub)}</div>` : ''}</div><div class="end">${moveBtn(m, i === 0, i === 0 ? 'go' : '')}</div></li>`).join('')}</ul></div></section>`;
     } else {
       const acts = MARKET.nextActions(W, acting);
@@ -390,7 +390,7 @@
         }
       }
       const ic = st.ic || 'clock';
-      top = `<section class="now${done ? ' done' : ''}"><span class="now-ic t-${ic === 'check' ? 'ok' : ic === 'x' ? 'off' : 'wait'}" aria-hidden="true">${icon(ic)}</span><div class="now-b"><span class="lbl">${esc(st.lbl)}</span><h1 class="q">${esc(st.h)}</h1>${st.sub ? `<p class="sub">${esc(st.sub)}</p>` : ''}${btn ? `<div class="acts">${btn}</div>` : ''}</div></section>`;
+      top = `<section class="now${done ? ' done' : ''}"><div class="now-b"><span class="lbl">${esc(st.lbl)}</span><h1 class="q">${esc(st.h)}</h1>${st.sub ? `<p class="sub">${esc(st.sub)}</p>` : ''}${btn ? `<div class="acts">${btn}</div>` : ''}</div></section>`;
     }
     const figs = figures();
     const ev = myEvents().slice(-5).reverse();
@@ -398,7 +398,7 @@
     top = top.replace(/<\/section>$/, stagesHtml() + '</section>');
     const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Requests and offers', 'Запросы и предложения');
     // Under the status: the figures as a short list of facts beside the recent activity (stacked on a phone).
-    const figsHtml = figs.length ? `<section class="home-figs"><h2 class="h2">${esc(figHead)}</h2>${moneyBar()}<dl class="figs" aria-label="${esc(figHead)}">${figs.map(f => `<div class="fig"><dt class="k">${f.sw ? `<i class="sw ${f.sw}" aria-hidden="true"></i>` : f.ic ? icon(f.ic) : ''}${esc(f.k)}</dt><dd class="v">${f.v}</dd></div>`).join('')}</dl></section>` : '';
+    const figsHtml = figs.length ? `<section class="home-figs"><h2 class="h2">${esc(figHead)}</h2>${moneyBar()}<dl class="figs" aria-label="${esc(figHead)}">${figs.map(f => `<div class="fig"><dt class="k">${f.sw ? `<i class="sw ${f.sw}" aria-hidden="true"></i>` : ''}${esc(f.k)}</dt><dd class="v">${f.v}</dd></div>`).join('')}</dl></section>` : '';
     const evHtml = ev.length ? `<section class="home-act"><div class="head head-sm"><h2 class="h2">${esc(P('Recent activity', 'Последние события'))}</h2><a class="textlink" href="#timeline" data-nav="timeline">${esc(P('Full timeline', 'Вся хронология'))}</a></div>${eventRows(ev)}</section>` : '';
     return top + (figsHtml || evHtml ? `<div class="home-grid${figsHtml && evHtml ? '' : ' one'}">${figsHtml}${evHtml}</div>` : '');
   }
@@ -416,7 +416,7 @@
       at = r && r.status === 'SENT' ? 1 : 0;
     }
     const names = [[P('Request', 'Запрос'), 'request'], [P('Offers', 'Предложения'), 'offer'], [P('Contract', 'Договор'), 'contract'], [P('Payment', 'Оплата'), 'payment'], [P('Delivery', 'Доставка'), 'truck']];
-    return `<ol class="stages" aria-label="${esc(P('Deal stages', 'Этапы сделки'))}">${names.map(([t, k], i) => `<li class="${i < at ? 'done' : i === at ? 'cur' : ''}"${i === at ? ' aria-current="step"' : ''}><span class="st-ic">${icon(i < at ? 'check' : k)}</span><span class="st-t">${esc(t)}</span></li>`).join('')}</ol>`;
+    return `<ol class="stages" aria-label="${esc(P('Deal stages', 'Этапы сделки'))}">${names.map(([t, k], i) => `<li class="${i < at ? 'done' : i === at ? 'cur' : ''}"${i === at ? ' aria-current="step"' : ''}><span class="st-t">${esc(t)}</span></li>`).join('')}</ol>`;
   }
   /* Once there is a deal: one thin bar of the contract value, paid and matched first, then awaiting payment. */
   function moneyBar(){
@@ -693,7 +693,7 @@
     signin: () => {
       if (!LIVE.on || account) return null;
       const demos = demoList.map(a => { const nm = demoLabel(a).replace(/, [^,]*$/, '');
-        return `<li><button type="button" data-demo="${esc(a.id)}"><span class="lead av av-${a.role === 'supplier' ? 'sup' : 'buy'}" aria-hidden="true">${esc(initials(nm))}</span><span class="t1" style="display:block">${esc(demoLabel(a))}</span>${icon('chev', 'chev')}</button></li>`; }).join('');
+        return `<li><button type="button" data-demo="${esc(a.id)}"><span class="t1" style="display:block">${esc(demoLabel(a))}</span>${icon('chev', 'chev')}</button></li>`; }).join('');
       return [{ h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
         body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username') + passInput(P('Password', 'Пароль'), 'current-password'),
         check: () => emailOk(val('a_email', '')) ? '' : P('Check the email', 'Проверьте e-mail'),
@@ -959,11 +959,12 @@
   const toneOf = code => /ACCEPTED|AGREED|CONFIRMED|RECONCILED|MATCHED|FULFILLED|DELIVERED|OFFERED|PAID$/.test(code || '') ? 'ok' : /CLOSED|DECLINED|REJECTED|SUPERSEDED|CANCEL/.test(code || '') ? 'off' : 'wait';
   const pill = (text, tone) => text ? `<span class="pill t-${tone || 'wait'}">${esc(text)}</span>` : '';
   const initials = name => String(name || '').replace(/[«»"']/g, '').split(/\s+/).filter(w => /^[A-Za-zА-Яа-яЁё]/.test(w) && !/^(LLC|LLP|JSC|ТОО|ООО|АО|ИП)$/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  const avatar = id => { const c = MARKET.company(W, id) || {}; return `<span class="lead av av-${c.role === 'supplier' ? 'sup' : 'buy'}" aria-hidden="true">${esc(initials(short(id)))}</span>`; };
+  const avatar = () => '';
   /* a product's own shape, so the catalog is not one icon repeated */
   const prodIc = p => { const t = String((p && (p.name || '')) + ' ' + ((p && p.hs) || '')).toLowerCase();
     return /рулет|трубоч|roll/.test(t) ? 'roll' : /пряник|gingerbread/.test(t) ? 'cake' : /вафл|wafer/.test(t) ? 'layers' : /печень|biscuit|cookie/.test(t) ? 'cookie' : 'product'; };
-  const tile = (k, tone) => `<span class="lead${tone ? ' t-' + tone : ''}" aria-hidden="true">${icon(k)}</span>`;
+  // no icon tiles or initials circles before rows: the text and the order carry the meaning
+  const tile = () => '';
   /* the moves that wait on this company, by the place they belong to: those rows read "needs you" */
   const moveItems = () => new Set(myMoves().map(m => m.item).filter(Boolean));
 
@@ -996,7 +997,7 @@
   // in a section head only buttons that say which item they act on: two plain "Reply" buttons would not
   const movesIn = (sec, extra) => { const ms = myMoves().filter(m => (m.item && (m.item === sec || m.item.startsWith(sec + '/'))) || (extra && extra(m)));
     return movesBtns(ms.filter(m => ms.filter(x => x.go === m.go).length === 1)); };
-  const approvals = (appr, ver) => ['supplier', 'buyer'].map(r => [n(MARKET.actorName(W, r)), appr[r] === ver ? pill(P('Approved', 'Согласовал'), 'ok') : pill(P('Not yet', 'Ещё нет'), 'wait'), true]);
+  const approvals = (appr, ver) => ['supplier', 'buyer'].map(r => [n(MARKET.actorName(W, r)), appr[r] === ver ? P('Approved', 'Согласовал') : P('Not yet', 'Ещё нет')]);
 
   /* events that concern this company: its own steps, its requests and offers, its deal */
   function myEvents(){
@@ -1013,7 +1014,7 @@
     SPEC_AGREED: 'check', INVOICE_ISSUED: 'invoice', PAYMENT_INITIATED: 'payment', PAYMENT_CONFIRMED: 'check', PAYMENT_CONFIRMED_BY_BANK: 'bank', PAYMENT_RECONCILED: 'check',
     CMR_ISSUED: 'truck', DELIVERY_CONFIRMED: 'check', ESCROW_RELEASED: 'money', SPEC_FULFILLED: 'check' };
   const eventRows = list => `<ul class="rows events">${list.map(e => { const who = n(MARKET.actorName(W, e.actor)), k = EV_IC[e.type] || 'clock';
-    return `<li><span class="lead sm${k === 'check' ? ' t-ok' : k === 'x' ? ' t-off' : ''}" aria-hidden="true">${icon(k)}</span><div class="main"><div class="t1 light">${esc(eventText(e))}</div><div class="t2">${esc(when(e.at) + (who ? ', ' + who : ''))}</div></div></li>`; }).join('')}</ul>`;
+    return `<li><div class="main"><div class="t1 light">${esc(eventText(e))}</div><div class="t2">${esc(when(e.at) + (who ? ', ' + who : ''))}</div></div></li>`; }).join('')}</ul>`;
 
   /* ---------- Requests ---------- */
   function rfqStatusFor(r){
@@ -1135,7 +1136,7 @@
           [P('Buyer', 'Покупатель'), cname(d.parties.buyer_id)],
           ['#', P('Approvals', 'Согласование')],
         ].concat(approvals(d.contract.approvals, d.contract.version))) +
-        (src.length ? `<details class="more pmore"><summary>${icon('info')}<span>${esc(P('Where the data came from', 'Откуда взялись данные'))}</span>${icon('chev', 'chev')}</summary>${kv(src)}</details>` : '') +
+        (src.length ? `<details class="more pmore"><summary><span>${esc(P('Where the data came from', 'Откуда взялись данные'))}</span>${icon('chev', 'chev')}</summary>${kv(src)}</details>` : '') +
         (d.specs.length ? panel(P('Specifications', 'Спецификации'), openRows(d.specs.map(sp => ({ href: 'contract/' + specKey(sp), ic: 'spec', t1: P('Specification No. ', 'Спецификация №') + sp.number, st: UI.status('spec', sp.status), tone: toneOf(sp.status), e1: money(DEAL.specTotal(sp), cur) })))) : '');
     }
     const sp = d.specs.find(x => specKey(x) === key);
@@ -1210,7 +1211,7 @@
           ['IBAN', b.iban], ['SWIFT', b.swift]
         ]) +
         (m ? pairs([['#', P('Found in the bank statement', 'Найдено в выписке банка')], [P('Bank', 'Банк'), n(m.bank)], [P('Bank reference', 'Референс банка'), m.reference], [P('Date', 'Дата'), date(m.date)], [P('Amount', 'Сумма'), money(m.amount, m.currency)], [P('Sender', 'Отправитель'), n(m.sender)]]) +
-          ((m.checks || []).length ? panel(P('Checks against the contract', 'Сверка с договором'), `<ul class="checks">${m.checks.map(c => { const t = c.ok ? 'ok' : (c.required ? 'bad' : 'wait'); return `<li>${icon(c.ok ? 'check' : 'x', 'ck ck-' + t)}<span class="ck-l">${esc(ru() ? UI.clean(c.label) : (CHECK_EN[c.label] || UI.clean(c.label)))}</span>${pill(c.ok ? P('Passed', 'Совпало') : (c.required ? P('Did not pass', 'Не совпало') : P('Optional', 'Необязательно')), t)}</li>`; }).join('')}</ul>`) : '') : '');
+          ((m.checks || []).length ? panel(P('Checks against the contract', 'Сверка с договором'), `<ul class="checks">${m.checks.map(c => { const t = c.ok ? 'ok' : (c.required ? 'bad' : 'wait'); return `<li class="ck-${t}"><span class="ck-l">${esc(ru() ? UI.clean(c.label) : (CHECK_EN[c.label] || UI.clean(c.label)))}</span><span class="ck-r">${esc(c.ok ? P('Passed', 'Совпало') : (c.required ? P('Did not pass', 'Не совпало') : P('Optional', 'Необязательно')))}</span></li>`; }).join('')}</ul>`) : '') : '');
     }
     const inv = d.invoices.find(x => x.number === key);
     if (!inv) return null;
@@ -1332,12 +1333,12 @@
   function bankBlock(){
     const d = DL(), link = (W.bank_links || {})[acting], role = myRole();
     const supLink = (W.bank_links || {})[d.parties.supplier_id];
-    const bankHead = (tone, text, side) => `<section class="panel bankp"><div class="bank-h">${tile('bank', tone)}<div class="main"><h2 class="h2 ptitle">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(text)}</p></div>${side || ''}</div>`;
+    const bankHead = (tone, text, side) => `<section class="panel bankp"><div class="bank-h">${tile('bank', tone)}<div class="main"><h2 class="h2">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(text)}</p></div>${side || ''}</div>`;
     if (role !== 'supplier') return bankHead(supLink ? 'ok' : '', supLink ? P(`Your transfer is matched by itself once it reaches the supplier's account ${supLink.iban}.`, `Ваш перевод засчитается сам, когда поступит на счёт поставщика ${supLink.iban}.`) : P('The supplier confirms payments by hand for now.', 'Поставщик пока подтверждает поступления вручную.')) + '</section>';
     if (!link) return bankHead('', P('Connect it and payments are confirmed from the statement, not by hand. TWH can only read it.', 'Подключите выписку, и оплаты будут подтверждаться по ней, а не вручную. TWH может только читать.'), `<button type="button" class="btn btn-secondary" data-start="bank">${esc(P('Connect bank', 'Подключить выписку'))}</button>`) + '</section>';
     const st = (W.bank_statements || {})[acting];
     const meta = `${BANK.BANKS[link.bank].short}, ${link.iban}, ${link.mode === 'sandbox' ? P('sandbox data', 'песочница') : P('live', 'рабочий режим')}` + (st ? P(`. Last checked ${when(st.fetched_at)}.`, `. Последний запрос: ${when(st.fetched_at)}.`) : '');
-    return `<section class="panel bankp"><div class="bank-h">${tile('bank', 'ok')}<div class="main"><h2 class="h2 ptitle">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(meta)}</p></div><button type="button" class="textlink" id="bk_disconnect">${esc(P('Disconnect', 'Отключить'))}</button></div>${st ? statementRows(st) : ''}</section>`;
+    return `<section class="panel bankp"><div class="bank-h">${tile('bank', 'ok')}<div class="main"><h2 class="h2">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(meta)}</p></div><button type="button" class="textlink" id="bk_disconnect">${esc(P('Disconnect', 'Отключить'))}</button></div>${st ? statementRows(st) : ''}</section>`;
   }
   function statementRows(st){
     const byRef = {};
@@ -1345,7 +1346,7 @@
     return `<ul class="rows open stmt">${st.txns.map(t => { const p = byRef[t.reference];
       const res = t.direction === 'DEBIT' ? P('outgoing, ignored', 'списание, не учитывается') : (p ? P('matched to ', 'засчитано в ') + p.ref : P('not part of this deal', 'не относится к сделке'));
       const tone = p && t.direction !== 'DEBIT' ? 'ok' : 'off';
-      return `<li><div class="rowlink static">${tile(t.direction === 'DEBIT' ? 'outflow' : 'inflow')}<span class="main"><span class="t1">${esc(n(t.counterparty.name))}</span><span class="t2">${pill(res.charAt(0).toUpperCase() + res.slice(1), tone)}</span></span><span class="end"><span class="e1">${esc((t.direction === 'DEBIT' ? '\u2212' : '') + money(t.amount, t.currency))}</span><span class="e2">${esc(date(t.date))}</span></span></div></li>`; }).join('')}</ul>`;
+      return `<li><div class="rowlink static">${tile(t.direction === 'DEBIT' ? 'outflow' : 'inflow')}<span class="main"><span class="t1">${esc(n(t.counterparty.name))}</span><span class="t2">${esc(res.charAt(0).toUpperCase() + res.slice(1))}</span></span><span class="end"><span class="e1">${esc((t.direction === 'DEBIT' ? '\u2212' : '') + money(t.amount, t.currency))}</span><span class="e2">${esc(date(t.date))}</span></span></div></li>`; }).join('')}</ul>`;
   }
   function resultHtml(){
     const r = ui.result || {};
@@ -1375,7 +1376,7 @@
     let html = '';
     if (on) {
       const here = secOf(ui), cur = MENU.includes(here) ? here : 'home';
-      const links = MENU.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${icon(SEC_IC[x], 'mi')}<span>${esc(secTitle(x))}</span></a>`).join('');
+      const links = MENU.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}><span>${esc(secTitle(x))}</span></a>`).join('');
       // the button shows only on a phone: the current section, a tap lists them all
       html = `<button type="button" class="hnav-btn" aria-expanded="false" aria-controls="dnavList"><svg class="i-menu" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><svg class="i-x" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>${esc(secTitle(here))}</span></button><div class="hnav-list" id="dnavList">${links}</div>`;
     }

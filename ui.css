@@ -369,7 +369,7 @@ body.deal .dock-in{max-width:760px}
 
 /* home: what matters now sits in its own block, apart from the figures and the activity */
 .now{background:var(--canvas);border:1px solid var(--hairline);border-radius:var(--r-lg);padding:24px 28px 26px;margin:0;overflow:hidden}
-.now.move{border-color:var(--accent-line);box-shadow:inset 3px 0 0 var(--accent);padding-bottom:8px}
+.now.move{padding-bottom:8px}
 .now .lbl{display:block;font:500 14px/1.4 var(--font);letter-spacing:0;color:var(--muted);margin:0 0 6px}
 .now .q:not(.lbl){font-size:28px;line-height:1.25;margin:0}
 .now .sub{margin:8px 0 0;font-size:16px;line-height:1.45;color:var(--body)}
@@ -662,75 +662,3 @@ details.pmore>:not(summary){padding:12px 0 16px}
 .rows.links button>.lead{flex:none}
 .rows.links button>.chev{order:3;flex:none;width:18px;height:18px;color:var(--border-strong);transition:transform 160ms var(--ease),color 160ms}
 .rows.links button:hover>.chev{color:var(--ink);transform:translateX(2px)}
-
-/* ---------- plain, typographic: Relay's own parts and nothing else ----------
-   Relay: white canvas, ink text, hairline borders, one 10px card, neutral pills,
-   coral only for a small accent label. No side stripes, no tinted circles,
-   no icon in every row, no colour per status. */
-.t-ok,.t-act,.t-wait,.t-off,.t-bad{background:var(--surface-soft);border-color:var(--hairline);color:var(--muted)}
-.pill{height:auto;padding:2px 8px;border-radius:var(--r-sm);font:400 12px/1.4 var(--font);background:var(--surface-soft);border:1px solid var(--hairline);color:var(--muted)}
-.pill.t-act,.pill.t-bad{color:var(--coral)}
-.pill.t-ok{color:var(--body)}
-/* the status card: the one card on Home */
-.now,.now.move{display:block;background:var(--canvas);border:1px solid var(--hairline);border-radius:var(--r-md);box-shadow:none;padding:24px;overflow:visible}
-.now .lbl,.now.move .lbl{display:block;font:500 14px/1.4 var(--font);letter-spacing:.16px;color:var(--muted);margin:0 0 8px}
-.now.move .lbl{color:var(--coral)}
-.now .q:not(.lbl){font-size:28px;line-height:1.25;font-weight:400}
-.now .sub{font-size:16px;color:var(--body)}
-.now.move .rows>li{border-color:var(--hairline)}
-.now.move .rows>li:first-child{padding-top:4px}
-/* stages: five short lines with a word under each, no icons */
-.now>.stages,.now.move>.stages{margin:20px 0 0;padding:20px 0 0;border-top:1px solid var(--hairline);background:none}
-.stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start}
-.stages li,.stages li:last-child{display:block;flex:none;font-size:13px;line-height:1.4;color:var(--muted);font-weight:400;text-align:left}
-.stages li::after,.stages li:not(:last-child)::after{content:none}
-.stages li::before{content:"";display:block;height:3px;border-radius:2px;background:var(--surface-strong);margin:0 0 8px}
-.stages li.done{color:var(--body)}
-.stages li.done::before{background:var(--ink)}
-.stages li.cur{color:var(--ink);font-weight:500}
-.stages li.cur::before{background:var(--coral)}
-/* item pages: titled groups of facts, two columns on a wide screen, no boxes */
-.fgroups{gap:8px 48px;margin:0 0 8px}
-.fgroup{border:0;border-radius:0;padding:0}
-.fgroup h3.grp,.panel .ptitle{font:500 16px/1.4 var(--font);color:var(--ink);letter-spacing:0;margin:24px 0 4px;padding:0 0 10px;border-bottom:1px solid var(--hairline)}
-.fgroup .fact:last-child{border-bottom:1px solid var(--hairline)}
-.fgroup:last-child:nth-child(odd) .fact{border-bottom:1px solid var(--hairline)}
-.panel{border:0;border-radius:0;padding:0;margin:8px 0 8px}
-.panel .rows>li:last-child{border-bottom:1px solid var(--hairline)}
-.panel .empty{margin:12px 0 8px}
-/* the data source note: a quiet line that opens */
-details.pmore{border:0;border-radius:0;padding:0;margin:16px 0 8px}
-details.pmore>summary{padding:0;font:400 14px/1.4 var(--font);color:var(--muted);gap:6px;width:fit-content}
-details.pmore>summary:hover{color:var(--ink)}
-details.pmore>summary .chev{margin-left:0;width:14px;height:14px}
-details.pmore[open]>summary{border-bottom:0;margin-bottom:8px}
-details.pmore>:not(summary){padding:0}
-/* checks against the contract: label and result as plain text */
-.checks li{justify-content:space-between;gap:16px}
-.ck-r{flex:none;font-size:14px;color:var(--muted)}
-.ck-bad .ck-r{color:var(--coral)}
-/* bank statement: a heading and rows, like any other list */
-.bankp{border:0;padding:0;margin:40px 0 0}
-.bank-h{padding:0 0 12px;border-bottom:1px solid var(--hairline);align-items:flex-start}
-.bank-h .ptitle{border:0;padding:0;margin:0}
-.bankp:not(:has(.rows)) .bank-h{border-bottom:0}
-.rows.stmt .t2{color:var(--muted)}
-/* money: ink for paid, grey for waiting */
-.mbar .paid,.sw{background:var(--ink)}
-/* header menu on a phone: words only */
-.hnav a .mi{display:none}
-/* the deal stage pill in item headers stays a quiet label */
-.sub .pill{vertical-align:1px}
-@media (max-width:520px){
-  .now,.now.move{padding:20px}
-  .now .q:not(.lbl){font-size:24px}
-  .now>.stages,.now.move>.stages{margin:16px 0 0;padding:16px 0 0}
-  .stages{gap:6px}
-  .stages li,.stages li:last-child{font-size:11px;text-align:left}
-}
-.fgroup h3.grp,.panel .ptitle{margin-top:32px}
-details.pmore{margin:20px 0 4px}
-.checks li.ck-ok,.checks li.ck-wait{color:var(--body)}
-.checks li.ck-bad{color:var(--coral)}
-.bank-h .h2{margin:0}
-.bank-h .textlink{margin-top:4px}

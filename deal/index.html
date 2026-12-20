@@ -29,7 +29,7 @@
 <script src="../prefill.js?v=1"></script>
 <script src="seed.js?v=2"></script>
 <script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=21">
+<link rel="stylesheet" href="../ui.css?v=22">
 </head>
 <body class="deal">
 
@@ -693,7 +693,7 @@
     signin: () => {
       if (!LIVE.on || account) return null;
       const demos = demoList.map(a => { const nm = demoLabel(a).replace(/, [^,]*$/, '');
-        return `<li><button type="button" data-demo="${esc(a.id)}"><span class="lead av t-${a.role === 'supplier' ? 'ok' : 'wait'}" aria-hidden="true">${esc(initials(nm))}</span><span class="t1" style="display:block">${esc(demoLabel(a))}</span>${icon('chev', 'chev')}</button></li>`; }).join('');
+        return `<li><button type="button" data-demo="${esc(a.id)}"><span class="lead av av-${a.role === 'supplier' ? 'sup' : 'buy'}" aria-hidden="true">${esc(initials(nm))}</span><span class="t1" style="display:block">${esc(demoLabel(a))}</span>${icon('chev', 'chev')}</button></li>`; }).join('');
       return [{ h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
         body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username') + passInput(P('Password', 'Пароль'), 'current-password'),
         check: () => emailOk(val('a_email', '')) ? '' : P('Check the email', 'Проверьте e-mail'),
@@ -955,11 +955,11 @@
     money: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>'
   };
   const icon = (k, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || ''}</svg>`;
-  /* status in colour: needs you (peach), waiting (cream), done (mint), closed (grey) */
+  /* status in colour: needs you (blue accent), waiting (amber), done (green), closed (grey) */
   const toneOf = code => /ACCEPTED|AGREED|CONFIRMED|RECONCILED|MATCHED|FULFILLED|DELIVERED|OFFERED|PAID$/.test(code || '') ? 'ok' : /CLOSED|DECLINED|REJECTED|SUPERSEDED|CANCEL/.test(code || '') ? 'off' : 'wait';
   const pill = (text, tone) => text ? `<span class="pill t-${tone || 'wait'}">${esc(text)}</span>` : '';
   const initials = name => String(name || '').replace(/[«»"']/g, '').split(/\s+/).filter(w => /^[A-Za-zА-Яа-яЁё]/.test(w) && !/^(LLC|LLP|JSC|ТОО|ООО|АО|ИП)$/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  const avatar = id => { const c = MARKET.company(W, id) || {}; return `<span class="lead av t-${c.role === 'supplier' ? 'ok' : 'wait'}" aria-hidden="true">${esc(initials(short(id)))}</span>`; };
+  const avatar = id => { const c = MARKET.company(W, id) || {}; return `<span class="lead av av-${c.role === 'supplier' ? 'sup' : 'buy'}" aria-hidden="true">${esc(initials(short(id)))}</span>`; };
   /* a product's own shape, so the catalog is not one icon repeated */
   const prodIc = p => { const t = String((p && (p.name || '')) + ' ' + ((p && p.hs) || '')).toLowerCase();
     return /рулет|трубоч|roll/.test(t) ? 'roll' : /пряник|gingerbread/.test(t) ? 'cake' : /вафл|wafer/.test(t) ? 'layers' : /печень|biscuit|cookie/.test(t) ? 'cookie' : 'product'; };

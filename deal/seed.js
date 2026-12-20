@@ -5,11 +5,11 @@
 const SEED = { companies: [
   { role:'supplier', name:'ТОО «Кондитерский дом Алатау»', country:'Казахстан', reg:'041240004821', email:'sales@alatau-demo.kz', city:'Алматы',
     rep:'Ахметов А.К., директор', address:'г. Алматы, ул. Розыбакиева 247', bank:'АО «Alatau City Bank»', iban:'KZ123456789012345678', swift:'TSESKZKA',
-    certs:['eaeu_decl','quality_cert','gost'], export_to:['UZ','KG','RU'], lead_time_days:12,
+    certs:['eaeu_decl','quality_cert','gost'], export_to:['UZ','KG','TJ'], lead_time_days:12,
     products:[
-      { name:'Вафли сахарные «Артек»', description:'Вафли с жировой начинкой, короб 5 кг', hs:'1905.32', unit:'кг', price:2.35, moq:2000, packaging:'Гофротара (картон), 5 кг', shelf_life_months:9, standard:'СТ РК 1183-2003' },
-      { name:'Печенье сахарное «Юбилейное»', description:'Сахарное печенье, короб 4 кг', hs:'1905.31', unit:'кг', price:1.90, moq:1000, packaging:'Гофротара (картон), 4 кг', shelf_life_months:6, standard:'ГОСТ 24901-2014' },
-      { name:'Пряники «Тульские» с начинкой', description:'Печатные пряники с повидлом, короб 3 кг', hs:'1905.90.20', unit:'кг', price:2.10, moq:1000, packaging:'Гофротара (картон), 3 кг', shelf_life_months:4, standard:'ГОСТ 15810-2014' } ] },
+      { name:'Вафли сахарные «Алтын»', description:'Вафли с жировой начинкой, короб 5 кг', hs:'1905.32', unit:'кг', price:2.35, moq:2000, packaging:'Гофротара (картон), 5 кг', shelf_life_months:9, standard:'СТ РК 1183-2003' },
+      { name:'Печенье сахарное «Медеу»', description:'Сахарное печенье, короб 4 кг', hs:'1905.31', unit:'кг', price:1.90, moq:1000, packaging:'Гофротара (картон), 4 кг', shelf_life_months:6, standard:'ГОСТ 24901-2014' },
+      { name:'Пряники «Жетысу» с начинкой', description:'Печатные пряники с повидлом, короб 3 кг', hs:'1905.90.20', unit:'кг', price:2.10, moq:1000, packaging:'Гофротара (картон), 3 кг', shelf_life_months:4, standard:'ГОСТ 15810-2014' } ] },
   { role:'supplier', name:'ТОО «Тараз Тәтті»', country:'Казахстан', reg:'150540011223', email:'export@taraz-demo.kz', city:'Тараз',
     rep:'Сейткали Н.Б., директор', address:'г. Тараз, пр. Жамбыла 12', bank:'АО «Bank RBK»', iban:'KZ556010002000654321', swift:'KINCKZKA',
     certs:['eaeu_decl','quality_cert','halal'], export_to:['UZ','TJ'], lead_time_days:20,
@@ -21,7 +21,7 @@ const SEED = { companies: [
     certs:['eaeu_decl','halal','iso22000'], export_to:[], lead_time_days:45,
     products:[
       { name:'Вафельные трубочки со сгущёнкой', description:'Трубочки в индивидуальной упаковке, короб 2,5 кг', hs:'1905.32', unit:'кг', price:3.40, moq:500, packaging:'Гофротара (картон), 2,5 кг', shelf_life_months:6, standard:'СТ РК 1183-2003' } ] },
-  { role:'buyer', name:'ООО «Торговый дом Восток»', country:'Узбекистан', reg:'ИНН 302456789', email:'buy@vostok-demo.uz',
+  { role:'buyer', name:'ООО «Торговый дом Самарканд»', country:'Узбекистан', reg:'ИНН 302456789', email:'buy@samarkand-demo.uz',
     rep:'Каримов Ш.Р., генеральный директор', address:'г. Ташкент, ул. Амира Темура 15', bank:'АКБ «Ипотека-банк»', iban:'UZ987654321098765432', swift:'IPTBUZ22' }
 ] };
 if (typeof module !== 'undefined' && module.exports) module.exports = SEED;

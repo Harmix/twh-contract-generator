@@ -21,8 +21,8 @@ const T = d => `2026-10-${String(d).padStart(2, '0')}T10:00:00.000Z`;
 const seed = { companies: [
   { role: 'supplier', name: 'ТОО «Алатау»', country: 'Казахстан', reg: '041240004821', email: 'a@alatau.kz', address: 'Алматы',
     iban: 'KZ123456789012345678', swift: 'TSESKZKA', bank: 'АО «Alatau City Bank»', certs: ['eaeu_decl'], export_to: ['UZ'], lead_time_days: 12,
-    products: [{ name: 'Вафли «Артек»', hs: '1905.32', unit: 'кг', price: 2.35, moq: 2000 }] },
-  { role: 'buyer', name: 'ООО «Восток»', country: 'Узбекистан', reg: 'ИНН 302456789', email: 'buy@vostok.uz', address: 'Ташкент',
+    products: [{ name: 'Вафли «Алтын»', hs: '1905.32', unit: 'кг', price: 2.35, moq: 2000 }] },
+  { role: 'buyer', name: 'ООО «Самарканд»', country: 'Узбекистан', reg: 'ИНН 302456789', email: 'buy@samarkand.uz', address: 'Ташкент',
     iban: 'UZ987654321098765432', swift: 'IPTBUZ22', bank: 'АКБ «Ипотека-банк»' }
 ] };
 const rfq = { lines: [{ hs: '1905.32', name: 'Вафли', qty: 10000 }], route: 'UZ', delivery_place: 'Ташкент, склад', incoterms: 'DAP',
@@ -94,7 +94,7 @@ const sup = M.company(w, 'co1'), buy = M.company(w, 'co2');
 const inv = { number: 'INV-2026-0009', date: '2026-10-10' };
 const pay = { amount: 1000, currency: 'USD' };
 const tx = o => B.normalize({ iban: sup.iban, transactions: [Object.assign({ iban: sup.iban, reference: 'R1', type: 'CREDIT', operDate: '2026-10-11',
-  amount: { amount: '1000', currency: 'USD' }, correspondentName: 'ООО «Восток»', description: 'Payment INV-2026-0009' }, o)] });
+  amount: { amount: '1000', currency: 'USD' }, correspondentName: 'ООО «Самарканд»', description: 'Payment INV-2026-0009' }, o)] });
 const ctx = { supplier: sup, buyer: buy, invoice: inv, contractNumber: 'TWH-2026-00001', used: new Set() };
 ok('точное совпадение', B.match(pay, tx({}), ctx).status === 'matched');
 ok('недоплата → частичная, не засчитана', B.match(pay, tx({ amount: { amount: '900', currency: 'USD' } }), ctx).status === 'partial');
@@ -105,10 +105,10 @@ ok('списание не засчитано', B.match(pay, tx({ type: 'DEBIT' }
 ok('без номера счёта в назначении всё равно засчитана', B.match(pay, tx({ description: 'prepayment' }), ctx).status === 'matched');
 const two = [...tx({}), ...tx({ reference: 'R2' })];
 ok('две одинаковые операции → неоднозначно, решает человек', B.match(pay, two, ctx).status === 'ambiguous');
-const kzBuyer = { name: 'ТОО «Сладкий Мир»', reg: 'БИН 180340012345' };
+const kzBuyer = { name: 'ТОО «Дәмді»', reg: 'БИН 180340012345' };
 ok('казахстанский покупатель сверяется по БИН', B.match(pay, tx({ correspondentName: 'Другое имя', correspondentBin: '180340012345' }), { ...ctx, buyer: kzBuyer }).status === 'matched');
-ok('БИН не совпал → не засчитано', B.match(pay, tx({ correspondentName: 'ТОО «Сладкий Мир»', correspondentBin: '999999999999' }), { ...ctx, buyer: kzBuyer }).status === 'none');
-ok('имена сравниваются без кавычек и формы', B.sameName('LLC "Vostok"', 'Vostok LLC') && B.sameName('ООО «Торговый дом Восток»', 'Торговый дом Восток') && !B.sameName('ООО «Запад»', 'ООО «Восток»'));
+ok('БИН не совпал → не засчитано', B.match(pay, tx({ correspondentName: 'ТОО «Дәмді»', correspondentBin: '999999999999' }), { ...ctx, buyer: kzBuyer }).status === 'none');
+ok('имена сравниваются без кавычек и формы', B.sameName('LLC "Samarkand"', 'Samarkand LLC') && B.sameName('ООО «Торговый дом Самарканд»', 'Торговый дом Самарканд') && !B.sameName('ООО «Запад»', 'ООО «Самарканд»'));
 
 group('Отключение');
 w = M.disconnectBank(w, 'co1', T(10));

@@ -21,8 +21,8 @@ const seed = { companies: [
   { role: 'supplier', name: 'ТОО «Алатау»', country: 'Казахстан', reg: '041240004821', email: 'a@alatau.kz', city: 'Алматы', address: 'Алматы',
     iban: 'KZ123456789012345678', swift: 'HSBKKZKX', bank: 'Halyk', certs: ['eaeu_decl', 'quality_cert'], export_to: ['UZ', 'KG'], lead_time_days: 12,
     products: [
-      { name: 'Вафли «Артек»', hs: '1905.32', unit: 'кг', price: 2.35, moq: 2000, shelf_life_months: 9 },
-      { name: 'Печенье «Юбилейное»', hs: '1905.31', unit: 'кг', price: 1.9, moq: 1000, shelf_life_months: 6 }] },
+      { name: 'Вафли «Алтын»', hs: '1905.32', unit: 'кг', price: 2.35, moq: 2000, shelf_life_months: 9 },
+      { name: 'Печенье «Медеу»', hs: '1905.31', unit: 'кг', price: 1.9, moq: 1000, shelf_life_months: 6 }] },
   { role: 'supplier', name: 'ТОО «Тараз Тәтті»', country: 'Казахстан', reg: '150540011223', email: 'sales@taraz.kz', city: 'Тараз', address: 'Тараз',
     iban: 'KZ556010002000654321', swift: 'HSBKKZKX', bank: 'Halyk', certs: ['eaeu_decl', 'quality_cert', 'halal'], export_to: ['UZ'], lead_time_days: 20,
     products: [
@@ -31,7 +31,7 @@ const seed = { companies: [
   { role: 'supplier', name: 'ТОО «Шымкент Кондитер»', country: 'Казахстан', reg: '090340012345', email: 'info@shym.kz', city: 'Шымкент', address: 'Шымкент',
     iban: 'KZ986010002000123456', swift: 'HSBKKZKX', bank: 'Halyk', certs: ['eaeu_decl'], export_to: [], lead_time_days: 45,
     products: [{ name: 'Вафли «Шымкент»', hs: '1905.32', unit: 'кг', price: 2.6, moq: 1000, shelf_life_months: 6 }] },
-  { role: 'buyer', name: 'ООО «Восток»', country: 'Узбекистан', reg: 'ИНН 302456789', email: 'buy@vostok.uz', address: 'Ташкент', iban: 'UZ987654321098765432', swift: 'IPTBUZ22', bank: 'Ипотека' }
+  { role: 'buyer', name: 'ООО «Самарканд»', country: 'Узбекистан', reg: 'ИНН 302456789', email: 'buy@samarkand.uz', address: 'Ташкент', iban: 'UZ987654321098765432', swift: 'IPTBUZ22', bank: 'Ипотека' }
 ] };
 const rfqArgs = {
   lines: [{ hs: '1905.32', name: 'Вафли', qty: 10000, target_price: 2.3, specification: 'влажность не более 4,5%' }, { hs: '1905.31', name: 'Печенье', qty: 6000, target_price: 1.9 }],
@@ -126,7 +126,7 @@ ok('исполнено от регистрации до оплаты остат�
 ok('роли в сделке проверяются: покупатель не выписывает CMR', (() => { try { M.dealCmd(w2, 'co4', (s, role) => D.issueCMR(s, role, 'spec1', { vehicle: 'A' }, T(10))); return false; } catch (e) { return e.message.includes('Поставщик'); } })());
 const tl = M.timeline(w2);
 ok('хронология от каталога до исполнения', tl.some(e => e.type === 'RFQ_SENT') && tl.some(e => e.type === 'SPEC_FULFILLED'));
-ok('имя актора в хронологии по компании', M.actorName(w2, 'supplier') === 'ТОО «Тараз Тәтті»' && M.actorName(w2, 'co4') === 'ООО «Восток»');
+ok('имя актора в хронологии по компании', M.actorName(w2, 'supplier') === 'ТОО «Тараз Тәтті»' && M.actorName(w2, 'co4') === 'ООО «Самарканд»');
 const cmrTxt = D.cmrBlocks(w2.deal, 'cmr1').map(b => (b.rows || []).flat().join(' ')).join(' ');
 ok('CMR: отправитель Тараз, товары Тараз', cmrTxt.includes('Тараз Тәтті') && cmrTxt.includes('Печенье овсяное'));
 

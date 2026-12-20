@@ -19,11 +19,11 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"TradingWays Hub","applicationCategory":"BusinessApplication","operatingSystem":"Web browser","url":"https://twh-contract-generator.vercel.app/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"codeRepository":"https://github.com/Harmix/twh-contract-generator","description":"A demo of B2B trade between food producers in Kazakhstan and buyers in Uzbekistan: a supply contract generator in Russian and English, and a deal room with a request for quotation, supplier matching, invoices, bank statement checks modeled on Alatau City Bank's Business API, and CMR transport documents."}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What does the TWH contract generator make?","acceptedAnswer":{"@type":"Answer","text":"A supply contract between a supplier in Kazakhstan and a buyer in Uzbekistan, Russia, Kyrgyzstan or another country. The text is in Russian with an English translation under each clause, and you can download it as a DOCX file or print it to PDF."}},{"@type":"Question","name":"How does it choose the contract terms?","acceptedAnswer":{"@type":"Answer","text":"Rules in the code pick the shipping documents, governing law, arbitration, customs and insurance clauses from the route, the Incoterms 2020 term, the transport and the goods category you choose. It flags combinations that need a second look, such as a sea term for a truck delivery."}},{"@type":"Question","name":"What is the deal room?","acceptedAnswer":{"@type":"Answer","text":"A guided demo of one whole deal: the buyer picks products from a catalog and sends a request for quotation, the system scores matching suppliers, a supplier sends an offer, both sides approve the contract, the buyer pays invoices, the supplier checks a bank statement in the format of Alatau City Bank's Business API using generated sandbox data, and the goods ship with a CMR."}},{"@type":"Question","name":"Can it read my old contracts?","acceptedAnswer":{"@type":"Answer","text":"Yes. Upload a past contract or invoice as DOCX or TXT and the generator fills in the company names, BIN or TIN, bank details, HS code, quantity, price and delivery terms it finds. The file is read in your browser and never uploaded."}},{"@type":"Question","name":"Where is my data stored?","acceptedAnswer":{"@type":"Answer","text":"Only in your browser's local storage. The pages do not send what you type to a server, and the demo companies and bank data are made up."}}]}</script>
 <script src="jszip.min.js?v=6"></script>
-<script src="rules.js?v=6"></script>
+<script src="rules.js?v=8"></script>
 <script src="engine.js?v=6"></script>
 <script src="docx.js?v=6"></script>
-<script src="ui.js?v=10"></script>
-<script src="prefill.js?v=1"></script>
+<script src="ui.js?v=11"></script>
+<script src="prefill.js?v=2"></script>
 <link rel="stylesheet" href="ui.css?v=24">
 </head>
 <body class="wide">
@@ -182,11 +182,11 @@
     supplier_rep:'Ахметов А.К., директор', supplier_basis:'Устава',
     supplier_address:'г. Алматы, ул. Розыбакиева 247', supplier_bank:'АО «Halyk Bank»',
     supplier_iban:'KZ123456789012345678', supplier_swift:'HSBKKZKX',
-    buyer_name:'ООО «Торговый дом Восток»', buyer_country:'Узбекистан', buyer_reg:'ИНН 302456789',
+    buyer_name:'ООО «Торговый дом Самарканд»', buyer_country:'Узбекистан', buyer_reg:'ИНН 302456789',
     buyer_rep:'Каримов Ш.Р., генеральный директор', buyer_basis:'Устава',
     buyer_address:'г. Ташкент, ул. Амира Темура 15', buyer_bank:'АКБ «Ипотека-банк»',
     buyer_iban:'UZ987654321098765432', buyer_swift:'IPTBUZ22',
-    category:'bakery', goods_name:'Вафли сахарные «Артек», СТ РК 1183-2003',
+    category:'bakery', goods_name:'Вафли сахарные «Алтын», СТ РК 1183-2003',
     hs_code:'1905.32', hs_code_pick:'1905.32', origin_country:'Казахстан', quantity:18000, unit:'кг', unit_price:2.35,
     goods_specs:'Короб 5 кг, 12 коробов на паллете, влажность не более 4,5%',
     currency:'USD', vat_mode:'export_0', payment_method:'wire', payment_preset:'30_70',

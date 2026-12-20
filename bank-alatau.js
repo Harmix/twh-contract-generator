@@ -45,7 +45,7 @@ const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const day = iso => String(iso || '').slice(0, 10);
 const digits = s => String(s || '').replace(/\D/g, '');
 
-/* Имя компании без кавычек и организационно-правовой формы: «ООО «Восток»» → «восток». */
+/* Имя компании без кавычек и организационно-правовой формы: «ООО «Самарканд»» → «самарканд». */
 const FORMS = ['товарищество с ограниченной ответственностью', 'общество с ограниченной ответственностью',
   'акционерное общество', 'тоо', 'ооо', 'ао', 'ип', 'llc', 'llp', 'ltd', 'jsc', 'inc', 'co'];
 function nameKey(s) {
@@ -170,7 +170,7 @@ function sandboxStatement(deal, parties, link, now) {
   const tx = [];
   // посторонние поступления: другой клиент завода и платёж на ту же сумму от чужой компании
   tx.push(rawTxn({ iban, type: 'CREDIT', date: start, reference: 'ACB' + hash('noise1').slice(0, 10), currency: 'KZT', amount: 450000,
-    name: 'ТОО «Сладкий Мир»', bin: '180340012345', account: 'KZ556010002000777777', bic: 'HSBKKZKX', bank: 'АО «Halyk Bank»',
+    name: 'ТОО «Дәмді»', bin: '180340012345', account: 'KZ556010002000777777', bic: 'HSBKKZKX', bank: 'АО «Halyk Bank»',
     description: 'Оплата по счёту №17 за печенье', knp: null, doc: '17' }));
   const first = deal.payments.find(p => !p.release_on);
   if (first) tx.push(rawTxn({ iban, type: 'CREDIT', date: start, reference: 'ACB' + hash('noise2').slice(0, 10), currency: first.currency,
@@ -178,7 +178,7 @@ function sandboxStatement(deal, parties, link, now) {
     description: 'Prepayment invoice 88', knp: null }));
   // списание с того же счёта (зарплата/закуп) — должно игнорироваться
   tx.push(rawTxn({ iban, type: 'DEBIT', date: start, reference: 'ACB' + hash('debit1').slice(0, 10), currency: 'KZT', amount: 1200000,
-    name: 'ТОО «Агро Сырьё»', bin: '070240001234', account: 'KZ986010002000999999', bic: 'HSBKKZKX', bank: 'АО «Halyk Bank»',
+    name: 'ТОО «Агро Шикізат»', bin: '070240001234', account: 'KZ986010002000999999', bic: 'HSBKKZKX', bank: 'АО «Halyk Bank»',
     description: 'Оплата за муку по договору 5/2026', knp: null }));
   // переводы покупателя: появляются в выписке, когда покупатель отправил их из своего банка
   deal.payments.filter(p => !p.release_on && p.initiated_at).forEach(p => {

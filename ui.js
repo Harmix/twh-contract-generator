@@ -71,13 +71,13 @@ const NAMES = {
   'ТОО «Кондитерский дом Алатау»': 'Alatau Confectionery House LLP',
   'ТОО «Тараз Тәтті»': 'Taraz Tatti LLP',
   'ТОО «Шымкент Кондитер»': 'Shymkent Konditer LLP',
-  'ООО «Торговый дом Восток»': 'Vostok Trading House LLC',
+  'ООО «Торговый дом Самарканд»': 'Samarkand Trading House LLC',
   'Алматы': 'Almaty', 'Тараз': 'Taraz', 'Шымкент': 'Shymkent', 'Ташкент': 'Tashkent', 'Самарканд': 'Samarkand',
-  'Казахстан': 'Kazakhstan', 'Узбекистан': 'Uzbekistan', 'Кыргызстан': 'Kyrgyzstan', 'Россия': 'Russia',
-  'Таджикистан': 'Tajikistan', 'Беларусь': 'Belarus', 'Армения': 'Armenia', 'Другая': 'Other', 'Дальнее зарубежье': 'Other country',
-  'Вафли сахарные «Артек»': 'Artek sugar wafers',
-  'Печенье сахарное «Юбилейное»': 'Yubileynoye sugar biscuits',
-  'Пряники «Тульские» с начинкой': 'Tula gingerbread with filling',
+  'Казахстан': 'Kazakhstan', 'Узбекистан': 'Uzbekistan', 'Кыргызстан': 'Kyrgyzstan',
+  'Таджикистан': 'Tajikistan', 'Армения': 'Armenia', 'Другая': 'Other', 'Дальнее зарубежье': 'Other country',
+  'Вафли сахарные «Алтын»': 'Altyn sugar wafers',
+  'Печенье сахарное «Медеу»': 'Medeu sugar biscuits',
+  'Пряники «Жетысу» с начинкой': 'Zhetysu gingerbread with filling',
   'Вафли «Тараз» с какао': 'Taraz cocoa wafers',
   'Печенье овсяное': 'Oat biscuits',
   'Вафельные трубочки со сгущёнкой': 'Wafer rolls with condensed milk',
@@ -99,7 +99,7 @@ const NAMES = {
   'Прочие хлебобулочные изделия': 'Other bread and pastry', 'Прочие мучные кондитерские изделия': 'Other pastry goods',
   'Гофротара (картон), 5 кг': 'Carton, 5 kg', 'Гофротара (картон), 4 кг': 'Carton, 4 kg', 'Гофротара (картон), 3 кг': 'Carton, 3 kg',
   'Гофротара (картон), 2,5 кг': 'Carton, 2.5 kg', 'Гофротара (картон)': 'Carton',
-  'ТОО «Сладкий Мир»': 'Sladkiy Mir LLP', 'ТОО «Агро Сырьё»': 'Agro Syrye LLP', 'LLC «Orient Foods»': 'Orient Foods LLC',
+  'ТОО «Дәмді»': 'Damdi LLP', 'ТОО «Агро Шикізат»': 'Agro Shikizat LLP', 'LLC «Orient Foods»': 'Orient Foods LLC',
   'Покупатель': 'Buyer', 'Поставщик': 'Supplier', 'Система': 'System', 'Банк (выписка)': 'Bank'
 };
 function n(s) {

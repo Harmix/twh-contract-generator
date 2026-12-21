@@ -192,6 +192,38 @@ function approveContract(state, actor, now) {
   return s;
 }
 
+/* ---------- учётный номер контракта ----------
+ * Банк в Казахстане присваивает внешнеторговому договору учётный номер, и платёж по такому
+ * договору без этого номера валютный контроль не пропускает. Порог со слов Alatau City Bank
+ * (звонок 21.12.2026): договоры больше 10 000 долларов. Для евро и тенге здесь грубый
+ * эквивалент; точный порог подтверждает банк стороны. Номер ставит сторона из Казахстана. */
+const REG_LIMIT = { USD: 10000, EUR: 9000, KZT: 5000000 };
+const KZ_RE = /казахстан|kazakhstan/i;
+function needsContractReg(s) {
+  const lim = REG_LIMIT[s.deal.currency];
+  return lim == null || Number(s.deal.frame_limit) > lim;
+}
+function regParty(s) {
+  if (KZ_RE.test(s.companies.supplier.country || '')) return 'supplier';
+  if (KZ_RE.test(s.companies.buyer.country || '')) return 'buyer';
+  return null;
+}
+function setContractReg(state, actor, number, now) {
+  needRole(actor, ['supplier', 'buyer'], 'Учётный номер контракта');
+  const v = String(number || '').trim().replace(/\s+/g, ' ');
+  if (!v) fail('Укажите учётный номер контракта, который присвоил банк.');
+  if (v.length > 40) fail('Учётный номер контракта не длиннее 40 символов.');
+  if (state.contract.reg_number === v) return state;
+  const s = clone(state);
+  const was = s.contract.reg_number;
+  s.contract.reg_number = v; s.contract.reg_by = actor; s.contract.reg_at = now;
+  log(s, actor, 'CONTRACT_REGISTERED', s.contract.number,
+    was ? `${ACTORS[actor]} изменил учётный номер контракта: ${v} (был ${was})` : `${ACTORS[actor]} указал учётный номер контракта ${v}`, now);
+  return s;
+}
+const regNote = s => s.contract.reg_number ? `, учётный номер ${s.contract.reg_number}` : '';
+const regNoteEn = s => s.contract.reg_number ? `, registration No. ${s.contract.reg_number}` : '';
+
 /* ---------- спецификации ---------- */
 function validItems(items) {
   if (!Array.isArray(items) || !items.length) fail('В спецификации должна быть хотя бы одна позиция.');
@@ -533,6 +565,8 @@ function nextActions(s, actor) {
   if (actor === 'buyer') s.cmrs.forEach(c => {
     if (c.status === 'ISSUED') out.push({ kind: 'deliver', id: c.id, text: `Подтвердить получение груза по ${c.number}` });
   });
+  if (!s.contract.reg_number && needsContractReg(s) && regParty(s) === actor)
+    out.push({ kind: 'register_contract', text: `Укажите учётный номер договора ${s.contract.number}: без него банк не пропустит оплату` });
   return out;
 }
 
@@ -604,7 +638,7 @@ function invoiceBlocks(s, invId) {
     { type: 'table', rows: [
       ['Продавец / Seller', `${s.companies.supplier.name}, ${s.companies.supplier.address}, ${s.companies.supplier.reg}`],
       ['Покупатель / Buyer', `${s.companies.buyer.name}, ${s.companies.buyer.address}, ${s.companies.buyer.reg}`],
-      ['Основание / Basis', `Договор ${s.contract.number}, Спецификация №${sp.number}`],
+      ['Основание / Basis', `Договор ${s.contract.number}${regNote(s)}, Спецификация №${sp.number}`],
       ['Назначение / Purpose', `${p.purpose_ru} / ${p.purpose_en}`]
     ] },
     { type: 'table', rows: [
@@ -621,7 +655,8 @@ function invoiceBlocks(s, invId) {
       ['Банк / Bank', bank.bank],
       ['IBAN', bank.iban],
       ['SWIFT/BIC', bank.swift],
-      ['Референс платежа / Payment reference', `${inv.number} / ${p.ref}`]
+      ['Референс платежа / Payment reference', `${inv.number} / ${p.ref}`],
+      ...(s.contract.reg_number ? [['В назначении платежа укажите / Quote in the payment details', `Договор ${s.contract.number}, учётный номер ${s.contract.reg_number} / Contract ${s.contract.number}${regNoteEn(s)}`]] : [])
     ] }
   ];
 }
@@ -638,7 +673,7 @@ function cmrBlocks(s, cmrId) {
       ['2. Получатель / Consignee', `${c.consignee.name}, ${c.consignee.address}, ${c.consignee.country}`],
       ['3. Место разгрузки / Place of delivery', c.place_delivery],
       ['4. Место и дата погрузки / Place and date of loading', `${c.place_loading}, ${DE.formatDate(c.date, 'ru')}`],
-      ['5. Прилагаемые документы / Documents attached', `Договор ${s.contract.number}, Спецификация №${sp.number}, инвойс, упаковочный лист, декларация ЕАЭС`],
+      ['5. Прилагаемые документы / Documents attached', `Договор ${s.contract.number}${regNote(s)}, Спецификация №${sp.number}, инвойс, упаковочный лист, декларация ЕАЭС`],
       ['16. Перевозчик / Carrier', c.carrier || '______________'],
       ['Тягач / прицеп / Vehicle', c.trailer ? `${c.vehicle} / ${c.trailer}` : c.vehicle],
       ['Условия поставки / Incoterms', c.incoterms]
@@ -669,6 +704,7 @@ function shipHead(s, c, kind) {
     { type: 'table', rows: [
       [kind === 'pl' ? 'Номер упаковочного листа / Packing list No.' : 'Номер инвойса / Invoice No.', c.ship_no],
       ['Контракт / Contract', `№ ${s.contract.number}, спецификация №${sp.number}`],
+      ...(s.contract.reg_number ? [['Учётный номер контракта / Contract registration No.', s.contract.reg_number]] : []),
       ['Номер машины / Truck', c.vehicle],
       ['Номер прицепа / Trailer', c.trailer || '______________'],
       ['Дата / Date', `${dmy(c.date)} г.`],
@@ -741,7 +777,7 @@ function packingListBlocks(s, cmrId) {
 function templateValues(s, kind, id) {
   const sup = s.companies.supplier, buy = s.companies.buyer, d = s.deal, cur = d.currency;
   const v = {
-    contract_number: s.contract.number, contract_date: DE.formatDate(day(d.created_at), 'ru'),
+    contract_number: s.contract.number, contract_reg_number: s.contract.reg_number || '', contract_date: DE.formatDate(day(d.created_at), 'ru'),
     currency: cur, incoterms: d.incoterms, delivery_place: d.delivery_place,
     frame_limit: money(d.frame_limit, cur),
     supplier_name: sup.name, supplier_bin: String(sup.reg || '').replace(/^(БИН|BIN)\s*/i, ''), supplier_address: sup.address, supplier_country: sup.country,
@@ -781,7 +817,7 @@ function templateValues(s, kind, id) {
 
 const DEAL = {
   DealError, ACTORS, SCHEDULES, PAYMENT_STATUS_RU, SPEC_STATUS_RU, CONTRACT_STATUS_RU, CMR_STATUS_RU,
-  createDeal, contractFields, updateContract, approveContract,
+  createDeal, contractFields, updateContract, approveContract, setContractReg, needsContractReg, regParty,
   createSpec, updateSpec, approveSpec,
   markPaymentSent, confirmPayment, confirmPaymentFromBank, issueCMR, confirmDelivery,
   shipmentBlockers, summary, nextActions, specTotal,

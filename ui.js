@@ -229,7 +229,9 @@ const SENTENCES = [
   ['Спецификация должна быть согласована и ещё не отгружена.', 'The specification must be agreed and not yet shipped.'],
   ['Сначала обе стороны должны согласовать рамочный договор.', 'Both sides must agree the contract first.'],
   ['Ваша компания не участвует в этой сделке.', 'Your company is not part of this deal.'],
-  ['Сделки ещё нет: сначала покупатель принимает предложение по RFQ.', 'There is no deal yet. The buyer accepts an offer first.']
+  ['Сделки ещё нет: сначала покупатель принимает предложение по RFQ.', 'There is no deal yet. The buyer accepts an offer first.'],
+  ['Укажите учётный номер контракта, который присвоил банк.', 'Enter the registration number your bank gave the contract.'],
+  ['Учётный номер контракта не длиннее 40 символов.', 'The registration number can be up to 40 characters.']
 ];
 const PATTERNS = [
   [/^(\S+) \u2014 морской термин.*$/, m => `${m[1]} is a sea term and does not fit trucks. For trucks use EXW, FCA, DAP or DDP.`],

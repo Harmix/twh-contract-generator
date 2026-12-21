@@ -120,6 +120,33 @@ ok('директор после тире', who.rep === 'Ержанов Сама�
 ok('английский дубль не стал покупателем', !e.buyer.name, e.buyer.name);
 ok('почтовый индекс не принят за код ТН ВЭД', !e.goods.hs, e.goods.hs);
 
+group('Учётный номер контракта');
+{
+  const fresh = D.approveContract(D.approveContract(D.createDeal(seed, t(1)), 'supplier', t(1)), 'buyer', t(1));
+  ok('договор на 500 000 USD требует учётного номера', D.needsContractReg(fresh));
+  ok('номер ставит сторона из Казахстана', D.regParty(fresh) === 'supplier');
+  ok('поставщик видит «Укажите учётный номер»', D.nextActions(fresh, 'supplier').some(a => a.kind === 'register_contract'));
+  ok('покупатель из Узбекистана его не видит', !D.nextActions(fresh, 'buyer').some(a => a.kind === 'register_contract'));
+  const small = D.approveContract(D.approveContract(D.createDeal({ ...seed, frame_limit: 8000 }, t(1)), 'supplier', t(1)), 'buyer', t(1));
+  ok('договор на 8 000 USD без номера', !D.needsContractReg(small) && !D.nextActions(small, 'supplier').some(a => a.kind === 'register_contract'));
+  let err = ''; try { D.setContractReg(fresh, 'supplier', '  ', t(2)); } catch (x) { err = x.message; }
+  ok('пустой номер не принимается', /Укажите учётный номер/.test(err));
+  const r1 = D.setContractReg(fresh, 'supplier', ' 1/123456789012/2026/1 ', t(2));
+  ok('номер сохранён без пробелов по краям, событие в хронологии', r1.contract.reg_number === '1/123456789012/2026/1' && r1.events.some(e => e.type === 'CONTRACT_REGISTERED'));
+  ok('согласования договора не сброшены', r1.contract.status === 'AGREED' && r1.contract.version === fresh.contract.version);
+  ok('после ввода шаг пропадает', !D.nextActions(r1, 'supplier').some(a => a.kind === 'register_contract'));
+  ok('тот же номер ничего не меняет', D.setContractReg(r1, 'buyer', '1/123456789012/2026/1', t(3)) === r1);
+}
+{
+  const r = D.setContractReg(s, 'supplier', '1/123456789012/2026/1', t(4));
+  const ci = txt(D.commercialInvoiceBlocks(r, c.id)), pl2 = txt(D.packingListBlocks(r, c.id)), bill = txt(D.invoiceBlocks(r, r.invoices[0].id)), cmr = txt(D.cmrBlocks(r, c.id));
+  ok('инвойс и упаковочный лист показывают учётный номер', ci.includes('Учётный номер контракта') && ci.includes('1/123456789012/2026/1') && pl2.includes('1/123456789012/2026/1'));
+  ok('счёт на оплату: основание и назначение платежа с номером', bill.includes('учётный номер 1/123456789012/2026/1') && bill.includes('В назначении платежа укажите'));
+  ok('CMR: договор с учётным номером', cmr.includes('TWH-2026-00007, учётный номер 1/123456789012/2026/1'));
+  ok('без номера строки нет', !txt(D.commercialInvoiceBlocks(s, c.id)).includes('Учётный номер') && !txt(D.invoiceBlocks(s, s.invoices[0].id)).includes('назначении платежа укажите'));
+  ok('метка {{contract_reg_number}} для своих шаблонов', D.templateValues(r, 'invoice', c.id).contract_reg_number === '1/123456789012/2026/1' && D.templateValues(s, 'invoice', c.id).contract_reg_number === '');
+}
+
 group('Шаблон Word целиком (zip)');
 const zip = new JSZip();
 zip.file('[Content_Types].xml', '<Types/>');

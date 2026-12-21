@@ -22,10 +22,10 @@
 <script src="../rules.js?v=8"></script>
 <script src="../engine.js?v=7"></script>
 <script src="../docx.js?v=7"></script>
-<script src="../deal-engine.js?v=8"></script>
+<script src="../deal-engine.js?v=9"></script>
 <script src="../bank-alatau.js?v=9"></script>
 <script src="../rfq-engine.js?v=8"></script>
-<script src="../ui.js?v=12"></script>
+<script src="../ui.js?v=13"></script>
 <script src="../prefill.js?v=3"></script>
 <script src="../template-fill.js?v=1"></script>
 <script src="../buyers-import.js?v=1"></script>
@@ -339,6 +339,7 @@
     if (a.kind === 'deliver') { const c = d.cmrs.find(x => x.id === a.id); return { flow: 'deliver', arg: a.id, item: 'delivery/' + c.number, h: P('Confirm the goods arrived', 'Подтвердите получение груза'), sub: P(`Truck ${c.vehicle} under ${c.number}.`, `Машина ${c.vehicle}, ${c.number}.`), go: P('Confirm delivery', 'Подтвердить получение') }; }
     if (a.kind === 'bank_sync') { const link = (W.bank_links || {})[acting]; const refs = d.payments.filter(p => !p.release_on && ['AWAITING_PAYMENT', 'PAID_UNCONFIRMED'].includes(p.status)).map(p => p.ref); return { flow: 'sync', item: 'payments', h: P('Check the bank statement', 'Проверьте выписку банка'), sub: P(`${BANK.BANKS[link.bank].short} may already show ${refs.join(', ')}.`, `В выписке ${BANK.BANKS[link.bank].short} может уже быть ${refs.join(', ')}.`), go: P('Check statement', 'Проверить выписку') }; }
     if (a.kind === 'bank_connect') return { flow: 'bank', item: 'payments', h: P('Connect your bank statement', 'Подключите выписку банка'), sub: P('Then payments are confirmed from the statement, not by hand.', 'Тогда оплаты будут подтверждаться по выписке, а не вручную.'), go: P('Connect bank', 'Подключить банк') };
+    if (a.kind === 'register_contract') return { flow: 'contractreg', item: 'contract/' + d.contract.number, h: P(`Add the bank registration number for ${d.contract.number}`, `Укажите учётный номер договора ${d.contract.number}`), sub: P('Your bank gives it when it registers the contract. Without it the bank stops payments over $10,000.', 'Банк присваивает его при постановке договора на учёт. Без него банк не пропустит оплату больше 10 000 долларов.'), go: P('Add number', 'Указать номер') };
     if (a.kind === 'register') return { flow: 'reg', h: P('Register your company', 'Зарегистрируйте компанию'), sub: '', go: P('Start', 'Начать') };
     return null;
   }
@@ -649,6 +650,12 @@
         below: docLink('contract', '', P('Read the full contract', 'Прочитать договор')),
         final: P('Approve contract', 'Согласовать договор'), run: () => run(w => MARKET.approveContract(w, acting, nowIso()), P('You approved the contract', 'Договор согласован с вашей стороны')) }];
     },
+    contractreg: () => {
+      const d = DL(); if (!d || !myRole()) return null;
+      return [{ h: P('Contract registration number', 'Учётный номер договора'), sub: P(`Your bank gives it when it registers contract ${d.contract.number}. Each payment under the contract quotes it, or the bank stops payments over $10,000.`, `Банк присваивает его при постановке договора ${d.contract.number} на учёт. Его указывают в каждом платеже, иначе банк не пропустит оплату больше 10 000 долларов.`),
+        body: input('creg', P('Registration number', 'Учётный номер'), d.contract.reg_number || ''),
+        final: P('Save number', 'Сохранить номер'), run: () => { const v = val('creg', ''); return submitting([mine('creg')], () => deal((s, role) => DEAL.setContractReg(s, role, v, nowIso()), P('Registration number saved. Invoices and shipping documents now show it.', 'Учётный номер сохранён. Он появится в счетах и документах на отгрузку.'))); } }];
+    },
     spec: id => {
       const d = DL(), sp = d && d.specs.find(x => x.id === id);
       if (!sp || sp.status !== 'IN_REVIEW') return null;
@@ -662,7 +669,7 @@
       if (!p || p.status !== 'AWAITING_PAYMENT') return null;
       const inv = d.invoices.find(x => x.id === p.invoice_id), b = p.bank_snapshot || {};
       return [{ h: P(`Pay ${money(p.amount, p.currency)}`, `Оплатите ${money(p.amount, p.currency)}`), sub: P(p.purpose_en + '.', UI.clean(p.purpose_ru) + '.'),
-        body: kv([[P('To', 'Получатель'), n(b.beneficiary)], [P('Bank', 'Банк'), n(b.bank)], ['IBAN', b.iban], ['SWIFT', b.swift], [P('Due by', 'Срок'), date(p.due_at)], inv && [P('Invoice', 'Счёт'), inv.number]]) +
+        body: kv([[P('To', 'Получатель'), n(b.beneficiary)], [P('Bank', 'Банк'), n(b.bank)], ['IBAN', b.iban], ['SWIFT', b.swift], [P('Due by', 'Срок'), date(p.due_at)], inv && [P('Invoice', 'Счёт'), inv.number], d.contract.reg_number && [P('Quote in payment details', 'Укажите в назначении платежа'), P(`Contract ${d.contract.number}, registration No. ${d.contract.reg_number}`, `Договор ${d.contract.number}, учётный номер ${d.contract.reg_number}`)]]) +
           input('ref_' + p.id, P('Payment reference from your bank', 'Референс платежа из вашего банка'), '') +
           `<p class="small" style="margin:-8px 0 24px">${esc(P('Your bank shows the SWIFT or payment order reference after the transfer.', 'Банк показывает референс SWIFT или платёжного поручения после перевода.'))}</p>`,
         below: inv ? docLink('inv', inv.id, P('Open the invoice', 'Открыть счёт')) : '',
@@ -910,7 +917,7 @@
       OFFER_SUBMITTED: `Offer ${ref} sent to the buyer`, OFFER_REJECTED: `Offer ${ref} rejected`, OFFER_ACCEPTED: `Offer ${ref} accepted, deal created`,
       BANK_CONNECTED: `Bank statement connected, ${ref}`, BANK_DISCONNECTED: 'Bank statement disconnected, its data deleted', BANK_STATEMENT: `Statement received from ${ref}`,
       DEAL_CREATED: `Deal ${ref} created, contract under review`, CONTRACT_UPDATED: `Contract ${ref} changed`, CONTRACT_APPROVED: `Contract ${ref} approved`,
-      CONTRACT_AGREED: `Contract ${ref} agreed by both sides`, SPEC_CREATED: `${ref} created`, SPEC_FROM_OFFER: `${ref} created from the request and the offer`,
+      CONTRACT_AGREED: `Contract ${ref} agreed by both sides`, CONTRACT_REGISTERED: `Bank registration number added to contract ${ref}`, SPEC_CREATED: `${ref} created`, SPEC_FROM_OFFER: `${ref} created from the request and the offer`,
       SPEC_UPDATED: `${ref} changed`, SPEC_APPROVED: `${ref} approved`, SPEC_AGREED: `${ref} agreed, payment schedule ready`, INVOICE_ISSUED: `Invoice ${ref} issued`,
       PAYMENT_INITIATED: `Payment ${ref} sent`, PAYMENT_CONFIRMED: `Payment ${ref} confirmed by the supplier`, PAYMENT_CONFIRMED_BY_BANK: `Payment ${ref} found in the bank statement`,
       PAYMENT_RECONCILED: `Payment ${ref} matched to its invoice`, CMR_ISSUED: `${ref} issued, goods on the way`, DELIVERY_CONFIRMED: `Goods received under ${ref}`,
@@ -1052,7 +1059,7 @@
   }
   const EV_IC = { WORKSPACE_CREATED: 'flag', COMPANY_REGISTERED: 'company', PRODUCT_PUBLISHED: 'product', RFQ_CREATED: 'request', RFQ_SENT: 'send', RFQ_CLOSED: 'x', RFQ_DECLINED: 'x',
     OFFER_SUBMITTED: 'offer', OFFER_REJECTED: 'x', OFFER_ACCEPTED: 'check', BANK_CONNECTED: 'bank', BANK_DISCONNECTED: 'bank', BANK_STATEMENT: 'bank', DEAL_CREATED: 'contract',
-    CONTRACT_UPDATED: 'contract', CONTRACT_APPROVED: 'pen', CONTRACT_AGREED: 'check', SPEC_CREATED: 'spec', SPEC_FROM_OFFER: 'spec', SPEC_UPDATED: 'spec', SPEC_APPROVED: 'pen',
+    CONTRACT_UPDATED: 'contract', CONTRACT_APPROVED: 'pen', CONTRACT_AGREED: 'check', CONTRACT_REGISTERED: 'bank', SPEC_CREATED: 'spec', SPEC_FROM_OFFER: 'spec', SPEC_UPDATED: 'spec', SPEC_APPROVED: 'pen',
     SPEC_AGREED: 'check', INVOICE_ISSUED: 'invoice', PAYMENT_INITIATED: 'payment', PAYMENT_CONFIRMED: 'check', PAYMENT_CONFIRMED_BY_BANK: 'bank', PAYMENT_RECONCILED: 'check',
     CMR_ISSUED: 'truck', DELIVERY_CONFIRMED: 'check', ESCROW_RELEASED: 'money', SPEC_FULFILLED: 'check' };
   const eventRows = list => `<ul class="rows events">${list.map(e => { const who = n(MARKET.actorName(W, e.actor)), k = EV_IC[e.type] || 'clock';
@@ -1173,6 +1180,8 @@
           [P('Payment', 'Оплата'), `${cur}, ${UI.preset(d.deal.payment_preset)}`],
           [P('Delivery', 'Поставка'), `${d.deal.incoterms}, ${n(d.deal.delivery_place)}`],
           [P('Created', 'Создан'), date(d.deal.created_at)],
+          (d.contract.reg_number || DEAL.needsContractReg(d)) && [P('Bank registration No.', 'Учётный номер'), (d.contract.reg_number ? esc(d.contract.reg_number) : esc(P('not added yet', 'ещё не указан'))) +
+            (myRole() && d.contract.reg_number ? ` <button type="button" class="textlink inl" data-start="contractreg">${esc(P('Change', 'Изменить'))}</button>` : ''), true],
           ['#', P('Parties', 'Стороны')],
           [P('Supplier', 'Поставщик'), cname(d.parties.supplier_id)],
           [P('Buyer', 'Покупатель'), cname(d.parties.buyer_id)],
@@ -1316,7 +1325,7 @@
   const timelineList = () => `<div class="topline">${UI.backHtml()}</div>` + secHead(secTitle('timeline')) + eventRows(MARKET.timeline(W).slice().reverse());
 
   /* ---------- the company's own Word templates and buyer list (this browser only) ---------- */
-  const LABELS = 'contract_number, contract_date_short, supplier_name, supplier_bin, supplier_address, supplier_iban, supplier_swift, supplier_bank, supplier_director_short, buyer_name, buyer_reg, buyer_address, buyer_country, buyer_iban, buyer_bank, buyer_email, buyer_director_short, spec_number, spec_date_short, hs_codes, quantity, total, total_words, delivery_terms, delivery_date_short, payment_terms, ship_no, ship_date_short, truck, trailer, from, to, origin, items_count, total_boxes, total_net, total_gross, total_m3';
+  const LABELS = 'contract_number, contract_reg_number, contract_date_short, supplier_name, supplier_bin, supplier_address, supplier_iban, supplier_swift, supplier_bank, supplier_director_short, buyer_name, buyer_reg, buyer_address, buyer_country, buyer_iban, buyer_bank, buyer_email, buyer_director_short, spec_number, spec_date_short, hs_codes, quantity, total, total_words, delivery_terms, delivery_date_short, payment_terms, ship_no, ship_date_short, truck, trailer, from, to, origin, items_count, total_boxes, total_net, total_gross, total_m3';
   function templatesPanel(){
     const all = TPL.all();
     const rowsHtml = TPL.kinds().map(([k, label]) => { const r = all[k];
@@ -1774,6 +1783,7 @@
       RFQ_DECLINED: [`${x} declined the request`, `«${x}» отказывается от запроса`],
       CONTRACT_APPROVED: [`${x} approved the contract`, `«${x}» согласует договор`],
       CONTRACT_AGREED: ['The contract is agreed', 'Договор согласован'],
+      CONTRACT_REGISTERED: [`${x} added the contract registration number`, `«${x}» указывает учётный номер договора`],
       SPEC_APPROVED: [`${x} approved the specification`, `«${x}» согласует спецификацию`],
       PAYMENT_INITIATED: [`${x} marked a payment as sent`, `«${x}» отмечает оплату`],
       PAYMENT_CONFIRMED: [`${x} confirmed a payment`, `«${x}» подтверждает оплату`],

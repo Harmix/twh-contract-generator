@@ -200,8 +200,36 @@ function validItems(items) {
     if (!(Number(it.qty) > 0)) fail(`Позиция ${i + 1}: количество должно быть больше нуля.`);
     if (!(Number(it.price) > 0)) fail(`Позиция ${i + 1}: цена должна быть больше нуля.`);
   });
-  return items.map(it => ({ name: String(it.name).trim(), hs: it.hs || '', unit: it.unit || 'кг',
-    qty: Number(it.qty), price: round2(it.price) }));
+  return items.map(it => {
+    const out = { name: String(it.name).trim(), hs: it.hs || '', unit: it.unit || 'кг',
+      qty: Number(it.qty), price: round2(it.price) };
+    const pk = packOf(it.pack);
+    if (pk) out.pack = pk;
+    return out;
+  });
+}
+
+/* Упаковка товара (как в упаковочном листе завода): сколько единиц в коробе,
+ * вес нетто и брутто одного короба, объём одного короба. Всё необязательно. */
+function packOf(p) {
+  if (!p || typeof p !== 'object') return null;
+  const n = v => (Number(v) > 0 ? Number(v) : 0);
+  const pk = { per_box: n(p.per_box), net_box: n(p.net_box), gross_box: n(p.gross_box), m3_box: n(p.m3_box) };
+  return (pk.per_box || pk.net_box || pk.gross_box || pk.m3_box) ? pk : null;
+}
+
+/* Строки упаковочного листа: из того, что ввёл поставщик при отгрузке, а где не ввёл,
+ * считаем по упаковке товара. */
+const round3 = x => Math.round((Number(x) || 0) * 1000) / 1000;
+function packingLines(items, given) {
+  return items.map((it, i) => {
+    const g = (Array.isArray(given) && given[i]) || {}, pk = it.pack || {};
+    const boxes = Number(g.boxes) > 0 ? Math.round(Number(g.boxes)) : (pk.per_box ? Math.ceil(it.qty / pk.per_box) : 0);
+    const net = Number(g.net) > 0 ? round2(g.net) : (pk.net_box && boxes ? round2(pk.net_box * boxes) : (it.unit === 'кг' ? round2(it.qty) : 0));
+    const gross = Number(g.gross) > 0 ? round2(g.gross) : (pk.gross_box && boxes ? round2(pk.gross_box * boxes) : 0);
+    const m3 = Number(g.m3) > 0 ? round2(g.m3) : (pk.m3_box && boxes ? round2(pk.m3_box * boxes) : 0);
+    return { boxes, net, gross, m3 };
+  });
 }
 
 function createSpec(state, actor, args, now) {
@@ -404,23 +432,29 @@ function issueCMR(state, actor, specId, args, now) {
   const sp = s.specs.find(x => x.id === specId);
   const vehicle = String((args && args.vehicle) || '').trim();
   if (!vehicle) fail('Укажите госномер тягача и прицепа.');
+  const trailer = String((args && args.trailer) || '').trim();
   const sup = s.companies.supplier, buy = s.companies.buyer;
+  const packing = packingLines(sp.items, args && args.packing);
+  const packedGross = round2(packing.reduce((a, l) => a + l.gross, 0));
   s.seq.cmr += 1;
+  s.seq.ship = (s.seq.ship || 0) + 1;
   const cmr = {
     id: 'cmr' + s.seq.cmr, number: `CMR-${String(now).slice(0, 4)}-${pad(s.seq.cmr, 4)}`, date: day(now),
     spec_id: sp.id, status: 'ISSUED',
     sender: { name: sup.name, address: sup.address, country: sup.country },
     consignee: { name: buy.name, address: buy.address, country: buy.country },
     place_loading: sup.address, place_delivery: sp.delivery_place,
-    carrier: (args && args.carrier) || '', vehicle,
-    gross_weight: Number(args && args.gross_weight) || round2(sp.items.reduce((a, it) => a + (it.unit === 'кг' ? it.qty : 0), 0) * 1.08),
+    carrier: (args && args.carrier) || '', vehicle, trailer,
+    ship_no: String((args && args.ship_no) || s.seq.ship),
+    packing,
+    gross_weight: Number(args && args.gross_weight) || packedGross || round2(sp.items.reduce((a, it) => a + (it.unit === 'кг' ? it.qty : 0), 0) * 1.08),
     goods: clone(sp.items), incoterms: s.deal.incoterms,
     signed_sender_at: now, signed_consignee_at: null
   };
   s.cmrs.push(cmr);
   sp.status = 'IN_DELIVERY';
   sp.cmr_id = cmr.id;
-  log(s, actor, 'CMR_ISSUED', cmr.number, `Поставщик выписал ${cmr.number} по спецификации №${sp.number}, машина ${vehicle}. Груз в пути.`, now);
+  log(s, actor, 'CMR_ISSUED', cmr.number, `Поставщик выписал ${cmr.number}, инвойс и упаковочный лист №${cmr.ship_no} по спецификации №${sp.number}, машина ${vehicle}${trailer ? ', прицеп ' + trailer : ''}. Груз в пути.`, now);
   s = fireTrigger(s, sp.id, 'on_shipment', now);
   return s;
 }
@@ -606,7 +640,7 @@ function cmrBlocks(s, cmrId) {
       ['4. Место и дата погрузки / Place and date of loading', `${c.place_loading}, ${DE.formatDate(c.date, 'ru')}`],
       ['5. Прилагаемые документы / Documents attached', `Договор ${s.contract.number}, Спецификация №${sp.number}, инвойс, упаковочный лист, декларация ЕАЭС`],
       ['16. Перевозчик / Carrier', c.carrier || '______________'],
-      ['Тягач / прицеп / Vehicle', c.vehicle],
+      ['Тягач / прицеп / Vehicle', c.trailer ? `${c.vehicle} / ${c.trailer}` : c.vehicle],
       ['Условия поставки / Incoterms', c.incoterms]
     ] },
     { type: 'table', rows: [
@@ -622,13 +656,136 @@ function cmrBlocks(s, cmrId) {
   ];
 }
 
+/* Инвойс и упаковочный лист на отгрузку. Повторяют формы завода (присланы 21.12.2026):
+ * шапка «номер, контракт, машина, прицеп, дата», стороны, откуда-куда, условия поставки,
+ * страна происхождения, таблица позиций, итог и подпись директора поставщика. */
+function shipHead(s, c, kind) {
+  const sup = s.companies.supplier, buy = s.companies.buyer, sp = s.specs.find(x => x.id === c.spec_id);
+  const reg = String(sup.reg || '').replace(/^(БИН|BIN)\s*/i, '');
+  const from = [sup.city, sup.country].filter(Boolean).join(', ') || sup.address;
+  const title = kind === 'pl' ? { ru: 'УПАКОВОЧНЫЙ ЛИСТ', en: 'PACKING LIST' } : { ru: 'ИНВОЙС', en: 'INVOICE' };
+  return [
+    { type: 'title', ru: title.ru, en: title.en },
+    { type: 'table', rows: [
+      [kind === 'pl' ? 'Номер упаковочного листа / Packing list No.' : 'Номер инвойса / Invoice No.', c.ship_no],
+      ['Контракт / Contract', `№ ${s.contract.number}, спецификация №${sp.number}`],
+      ['Номер машины / Truck', c.vehicle],
+      ['Номер прицепа / Trailer', c.trailer || '______________'],
+      ['Дата / Date', `${dmy(c.date)} г.`],
+      ['Покупатель / Buyer', buy.name],
+      ['Адрес / Address', [buy.address, buy.country].filter(Boolean).join(', ')],
+      ['Поставщик / Supplier', reg ? `${sup.name}, БИН ${reg}` : sup.name],
+      ['Адрес / Address', [sup.address, sup.country].filter(Boolean).join(', ')],
+      ['От / From', from.startsWith('г.') || !s.companies.supplier.city ? from : 'г. ' + from],
+      ['До / To', c.place_delivery],
+      ['Условия поставки / Delivery terms', termsPlace(s, c)],
+      ['Страна происхождения / Country of origin', sup.country || 'Казахстан']
+    ] }
+  ];
+}
+const signLine = s => {
+  const sup = s.companies.supplier;
+  const who = String(sup.rep || '').split(',')[0].trim();
+  return { type: 'p', ru: `Директор ${sup.name} ______________ ${shortName(who)}`, en: `Director of ${sup.name} ______________ ${shortName(who)}` };
+};
+const dmy = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
+/* «Ержанов Самат» → «Ержанов С.», «Ахметов А.К., директор» → «Ахметов А.К.» */
+const shortName = rep => {
+  const n = String(rep || '').split(',')[0].trim(); const p = n.split(/\s+/);
+  if (p.length < 2 || /\./.test(p[1])) return n;
+  return p[0] + ' ' + p.slice(1).map(x => x[0] + '.').join('');
+};
+/* Условия поставки с названным пунктом: для E и F терминов это пункт продавца, для C и D пункт назначения. */
+const termsPlace = (s, c) => {
+  const sup = s.companies.supplier, inc = s.deal.incoterms || '';
+  const seller = sup.city ? `г. ${sup.city}${sup.country ? ', ' + sup.country : ''}` : (sup.address || '');
+  return `${inc} - ${/^[EF]/.test(inc) ? seller : (c ? c.place_delivery : s.deal.delivery_place)}`;
+};
+const fmtQty = v => (Number(v) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+
+function commercialInvoiceBlocks(s, cmrId) {
+  const c = s.cmrs.find(x => x.id === cmrId);
+  const cur = s.deal.currency;
+  const total = round2(c.goods.reduce((a, g) => a + round2(g.qty * g.price), 0));
+  const words = DE.amountInWords(total, cur);
+  return [
+    ...shipHead(s, c, 'inv'),
+    { type: 'table', rows: [
+      ['№', 'Наименование / Description', 'Кол-во / Qty', 'Ед. / Unit', 'Цена / Price', 'Сумма / Amount'],
+      ...c.goods.map((g, i) => [String(i + 1), g.name, fmtQty(g.qty), g.unit, money(g.price, ''), money(g.qty * g.price, '')]),
+      ['', 'Итого / Total', '', '', '', money(total, cur)]
+    ] },
+    { type: 'p', ru: `Всего наименований: ${String(c.goods.length).padStart(2, '0')}. Всего к оплате: ${money(total, cur)} (${words.ru}). В том числе НДС: 0,00.`,
+      en: `Items: ${c.goods.length}. Total due: ${money(total, cur)} (${words.en}). VAT included: 0.00.` },
+    signLine(s)
+  ];
+}
+
+function packingListBlocks(s, cmrId) {
+  const c = s.cmrs.find(x => x.id === cmrId);
+  const pl = c.packing || packingLines(c.goods, null);
+  const sum = k => pl.reduce((a, l) => a + (Number(l[k]) || 0), 0);
+  return [
+    ...shipHead(s, c, 'pl'),
+    { type: 'table', rows: [
+      ['№', 'Наименование / Description', 'Ед. / Unit', 'Кол-во / Qty', 'Мест, коробов / Boxes', 'Нетто, кг / Net, kg', 'Брутто, кг / Gross, kg', 'Объём, м³ / Volume, m³'],
+      ...c.goods.map((g, i) => [String(i + 1), g.name, g.unit, fmtQty(g.qty), fmtQty(pl[i].boxes), fmtQty(pl[i].net), fmtQty(pl[i].gross), fmtQty(pl[i].m3)]),
+      ['', 'Итого / Total', '', '', fmtQty(sum('boxes')), fmtQty(round2(sum('net'))), fmtQty(round2(sum('gross'))), fmtQty(round2(sum('m3')))]
+    ] },
+    signLine(s)
+  ];
+}
+
+/* Значения для своих шаблонов Word ({{метки}}, см. template-fill.js). Один набор на все
+ * документы сделки; строки таблиц идут списком items. */
+function templateValues(s, kind, id) {
+  const sup = s.companies.supplier, buy = s.companies.buyer, d = s.deal, cur = d.currency;
+  const v = {
+    contract_number: s.contract.number, contract_date: DE.formatDate(day(d.created_at), 'ru'),
+    currency: cur, incoterms: d.incoterms, delivery_place: d.delivery_place,
+    frame_limit: money(d.frame_limit, cur),
+    supplier_name: sup.name, supplier_bin: String(sup.reg || '').replace(/^(БИН|BIN)\s*/i, ''), supplier_address: sup.address, supplier_country: sup.country,
+    supplier_rep: sup.rep, supplier_director: String(sup.rep || '').split(',')[0].trim(), supplier_director_short: shortName(sup.rep), supplier_bank: sup.bank, supplier_iban: sup.iban, supplier_swift: sup.swift, supplier_email: sup.email || '',
+    buyer_name: buy.name, buyer_reg: buy.reg, buyer_address: buy.address, buyer_country: buy.country,
+    buyer_rep: buy.rep, buyer_director: String(buy.rep || '').split(',')[0].trim(), buyer_director_short: shortName(buy.rep),
+    buyer_basis: buy.basis || 'Устава', contract_date_short: dmy(d.created_at), origin: sup.country || 'Казахстан', buyer_bank: buy.bank, buyer_iban: buy.iban, buyer_swift: buy.swift, buyer_email: buy.email || '',
+    items: []
+  };
+  let sp = null, c = null;
+  if (kind === 'spec') sp = s.specs.find(x => x.id === id);
+  if (kind === 'invoice' || kind === 'packing') { c = s.cmrs.find(x => x.id === id); sp = c && s.specs.find(x => x.id === c.spec_id); }
+  if (sp) {
+    const total = specTotal(sp);
+    const preset = DR.payment_presets.find(p => p.id === d.payment_preset) || DR.payment_presets[0];
+    Object.assign(v, {
+      spec_number: String(sp.number), spec_date: DE.formatDate(sp.date, 'ru'), spec_date_short: dmy(sp.date), delivery_date_short: dmy(sp.delivery_date),
+      hs_codes: [...new Set(sp.items.map(it => it.hs).filter(Boolean))].join(', '),
+      packaging: sp.packaging || '', units: [...new Set(sp.items.map(it => it.unit))].join(' / '),
+      quantity: [...new Set(sp.items.map(it => it.unit))].map(u => `${fmtQty(sp.items.filter(it => it.unit === u).reduce((a, it) => a + it.qty, 0))} ${u}`).join('; '),
+      total: money(total, ''), total_words: DE.amountInWords(total, cur).ru,
+      delivery_terms: termsPlace(s, c), delivery_date: DE.formatDate(sp.delivery_date, 'ru'),
+      payment_terms: preset.label, other_terms: sp.other_terms || ''
+    });
+    const pl = c ? (c.packing || packingLines(sp.items, null)) : packingLines(sp.items, null);
+    v.items = sp.items.map((it, i) => ({ n: String(i + 1), name: it.name, hs: it.hs, unit: it.unit, qty: fmtQty(it.qty),
+      price: money(it.price, ''), amount: money(it.qty * it.price, ''),
+      boxes: fmtQty(pl[i].boxes), net: fmtQty(pl[i].net), gross: fmtQty(pl[i].gross), m3: fmtQty(pl[i].m3) }));
+    const sum = k => pl.reduce((a, l) => a + (Number(l[k]) || 0), 0);
+    Object.assign(v, { items_count: String(sp.items.length).padStart(2, '0'), total_boxes: fmtQty(sum('boxes')),
+      total_net: fmtQty(round2(sum('net'))), total_gross: fmtQty(round2(sum('gross'))), total_m3: fmtQty(round2(sum('m3'))) });
+  }
+  if (c) Object.assign(v, { ship_no: c.ship_no, ship_date: DE.formatDate(c.date, 'ru'), ship_date_short: dmy(c.date), truck: c.vehicle, trailer: c.trailer || '',
+    from: [sup.city, sup.country].filter(Boolean).join(', ') || sup.address, to: c.place_delivery });
+  return v;
+}
+
 const DEAL = {
   DealError, ACTORS, SCHEDULES, PAYMENT_STATUS_RU, SPEC_STATUS_RU, CONTRACT_STATUS_RU, CMR_STATUS_RU,
   createDeal, contractFields, updateContract, approveContract,
   createSpec, updateSpec, approveSpec,
   markPaymentSent, confirmPayment, confirmPaymentFromBank, issueCMR, confirmDelivery,
   shipmentBlockers, summary, nextActions, specTotal,
-  specBlocks, invoiceBlocks, cmrBlocks
+  specBlocks, invoiceBlocks, cmrBlocks, commercialInvoiceBlocks, packingListBlocks, packingLines, templateValues
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = DEAL;
 if (typeof globalThis !== 'undefined') globalThis.DEAL = DEAL;

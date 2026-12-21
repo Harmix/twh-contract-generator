@@ -22,12 +22,14 @@
 <script src="../rules.js?v=8"></script>
 <script src="../engine.js?v=7"></script>
 <script src="../docx.js?v=7"></script>
-<script src="../deal-engine.js?v=7"></script>
+<script src="../deal-engine.js?v=8"></script>
 <script src="../bank-alatau.js?v=9"></script>
-<script src="../rfq-engine.js?v=7"></script>
-<script src="../ui.js?v=11"></script>
-<script src="../prefill.js?v=2"></script>
-<script src="seed.js?v=3"></script>
+<script src="../rfq-engine.js?v=8"></script>
+<script src="../ui.js?v=12"></script>
+<script src="../prefill.js?v=3"></script>
+<script src="../template-fill.js?v=1"></script>
+<script src="../buyers-import.js?v=1"></script>
+<script src="seed.js?v=4"></script>
 <script src="api.js?v=2"></script>
 <link rel="stylesheet" href="../ui.css?v=24">
 </head>
@@ -58,7 +60,7 @@
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
   <div class="sheet-head"><div class="sheet-head-in"><span class="sheet-title"></span><button type="button" class="round sheet-x" aria-label="Close">&#x2715;</button></div></div>
-  <div class="sheet-body"><div class="sheet-in"><button type="button" class="btn btn-secondary sheet-docx" id="sheetDocx"></button><div class="doc sheet-doc" id="sheetDoc"></div></div></div>
+  <div class="sheet-body"><div class="sheet-in"><button type="button" class="btn btn-secondary sheet-docx" id="sheetDocx"></button> <button type="button" class="btn btn-secondary sheet-docx" id="sheetTpl" hidden></button><div class="doc sheet-doc" id="sheetDoc"></div></div></div>
 </div>
 <div class="modal menu" id="menu" hidden role="dialog" aria-modal="false" aria-label="Account"><div class="modal-box">
   <div id="menuText"></div>
@@ -255,15 +257,48 @@
   if (window.ResizeObserver) new ResizeObserver(setTopH).observe(topEl);
 
   /* ---------- documents in the sheet ---------- */
-  function openDoc(title, blocks, filename){
+  function openDoc(title, blocks, filename, tpl){
     UI.sheet.open(title, UI.blocksHtml(blocks, true), btn => {
       if (typeof JSZip === 'undefined') { UI.toast(UI.t('noZip'), true); return; }
       return UI.busy(btn, async () => { try { await DOCX.download(blocks, true, filename); } catch(e){ UI.toast(UI.t('docxFail', { e: e.message }), true); } });
     });
+    const tb = $('sheetTpl'), rec = tpl && TPL.get(tpl.kind);
+    if (!tb) return;
+    tb.hidden = !rec;
+    tb.textContent = P('Download in your Word template', 'Скачать в вашем шаблоне Word');
+    tb.onclick = !rec ? null : () => UI.busy(tb, async () => {
+      try {
+        const r = await TEMPLATE.fill(TPL.bytes(rec), DEAL.templateValues(DL(), tpl.kind, tpl.id));
+        saveFile(r.file, filename.replace(/\.docx$/, '') + ' (' + rec.name.replace(/\.docx$/i, '') + ').docx');
+        if (r.missing.length) UI.toast(P('Filled. Not in this deal yet: ', 'Готово. В сделке пока нет: ') + r.missing.join(', '));
+      } catch(e){ UI.toast(UI.t('docxFail', { e: e.message }), true); }
+    });
   }
+  function saveFile(blob, name){
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  /* The company's own Word templates and buyer list. Kept in this browser only: they hold the
+     company's real wording and contacts, so they never go to the server or the shared demo. */
+  const TPL = {
+    KEY: 'twh-templates-v1',
+    kinds: () => [['contract', P('Contract', 'Договор')], ['spec', P('Specification', 'Спецификация')], ['invoice', P('Invoice', 'Инвойс')], ['packing', P('Packing list', 'Упаковочный лист')]],
+    all(){ try { return JSON.parse(localStorage.getItem(this.KEY) || '{}'); } catch(e){ return {}; } },
+    get(kind){ return this.all()[kind] || null; },
+    set(kind, rec){ const a = this.all(); if (rec) a[kind] = rec; else delete a[kind]; try { localStorage.setItem(this.KEY, JSON.stringify(a)); return true; } catch(e){ return false; } },
+    bytes(rec){ const b = atob(rec.data), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  };
+  const toB64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const MYBUYERS = {
+    KEY: 'twh-my-buyers-v1',
+    get(){ try { return JSON.parse(localStorage.getItem(this.KEY) || 'null'); } catch(e){ return null; } },
+    set(v){ try { if (v) localStorage.setItem(this.KEY, JSON.stringify(v)); else localStorage.removeItem(this.KEY); } catch(e){} }
+  };
   const DOCS = {
-    contract: () => openDoc(P('Contract ', 'Договор ') + DL().contract.number, ENGINE.buildContract(DEAL.contractFields(DL())).blocks, DL().contract.number + '.docx'),
-    spec: id => { const sp = DL().specs.find(x => x.id === id); openDoc(P('Specification No. ', 'Спецификация №') + sp.number, DEAL.specBlocks(DL(), id), `${DL().contract.number}_Spec-${sp.number}.docx`); },
+    contract: () => openDoc(P('Contract ', 'Договор ') + DL().contract.number, ENGINE.buildContract(DEAL.contractFields(DL())).blocks, DL().contract.number + '.docx', { kind: 'contract' }),
+    spec: id => { const sp = DL().specs.find(x => x.id === id); openDoc(P('Specification No. ', 'Спецификация №') + sp.number, DEAL.specBlocks(DL(), id), `${DL().contract.number}_Spec-${sp.number}.docx`, { kind: 'spec', id }); },
+    ci: id => { const c = DL().cmrs.find(x => x.id === id); openDoc(P('Invoice No. ', 'Инвойс №') + c.ship_no, DEAL.commercialInvoiceBlocks(DL(), id), `${DL().contract.number}_Invoice-${c.ship_no}.docx`, { kind: 'invoice', id }); },
+    pl: id => { const c = DL().cmrs.find(x => x.id === id); openDoc(P('Packing list No. ', 'Упаковочный лист №') + c.ship_no, DEAL.packingListBlocks(DL(), id), `${DL().contract.number}_Packing-list-${c.ship_no}.docx`, { kind: 'packing', id }); },
     inv: id => { const i = DL().invoices.find(x => x.id === id); openDoc(P('Invoice ', 'Счёт ') + i.number, DEAL.invoiceBlocks(DL(), id), i.number + '.docx'); },
     cmr: id => { const c = DL().cmrs.find(x => x.id === id); openDoc(c.number, DEAL.cmrBlocks(DL(), id), c.number + '.docx'); }
   };
@@ -585,7 +620,7 @@
       const m = rfq.matches.find(x => x.supplier_id === c.id);
       const myProds = W.catalog.filter(p => p.supplier_id === c.id);
       const lines = rfq.lines.map((l, k) => {
-        const cands = myProds.filter(p => String(p.hs).startsWith(l.hs) || l.hs.startsWith(p.hs));
+        const hd = v => String(v || '').replace(/\D/g, ''); const cands = myProds.filter(p => hd(p.hs).startsWith(hd(l.hs)) || hd(l.hs).startsWith(hd(p.hs)));
         const def = W.catalog.find(p => p.id === (m && m.product_ids[k]));
         return `<p class="small" style="margin:0 0 8px">${esc(lineName(l))}, ${esc(num(l.qty))} ${esc(n(l.unit))}${l.target_price ? esc(P(', buyer target ', ', цель покупателя ') + money(l.target_price, rfq.currency)) : ''}</p>
           ${row(select('o_prod' + k, P('Your product', 'Ваш товар'), cands.map(p => [p.id, n(p.name) + ', ' + money(p.price, p.currency)]), def && def.id),
@@ -662,8 +697,16 @@
       if (!sp || sp.status !== 'AGREED' || DEAL.shipmentBlockers(d, id).length) return null;
       return [{ h: P(`Ship specification No. ${sp.number}`, `Отгрузка по спецификации №${sp.number}`),
         body: kv([[P('Goods', 'Товары'), sp.items.map(it => `${n(it.name)}, ${num(it.qty)} ${n(it.unit)}`).join('; ')], [P('Deliver to', 'Куда'), n(sp.delivery_place)], [P('Deliver by', 'Срок'), date(sp.delivery_date)]]) +
-          input('veh_' + sp.id, P('Truck and trailer plates', 'Госномер тягача и прицепа'), ''),
-        final: P('Issue CMR', 'Выписать CMR'), run: () => { const v = val('veh_' + sp.id, ''); return submitting([mine('veh_' + sp.id)], () => deal((s, role) => DEAL.issueCMR(s, role, sp.id, { vehicle: v }, nowIso()), P('CMR issued, the goods are on the way', 'CMR выписана, груз в пути'))); } }];
+          row(input('veh_' + sp.id, P('Truck plate', 'Номер машины'), ''), input('trl_' + sp.id, P('Trailer plate', 'Номер прицепа'), '')) +
+          h2(P('Packing list', 'Упаковочный лист')) +
+          `<p class="small" style="margin:-4px 0 16px">${esc(P('Worked out from each product\'s box. Change any figure if the load differs.', 'Посчитано по упаковке товара. Поправьте, если погрузка другая.'))}</p>` +
+          DEAL.packingLines(sp.items, null).map((l, i) => `<p class="small" style="margin:0 0 6px"><b>${esc(n(sp.items[i].name))}</b>, ${esc(num(sp.items[i].qty))} ${esc(n(sp.items[i].unit))}</p>` +
+            row(input(`pk_${sp.id}_${i}_boxes`, P('Boxes', 'Коробов'), String(l.boxes || ''), 'number'), input(`pk_${sp.id}_${i}_net`, P('Net, kg', 'Нетто, кг'), String(l.net || ''), 'number'),
+              input(`pk_${sp.id}_${i}_gross`, P('Gross, kg', 'Брутто, кг'), String(l.gross || ''), 'number'), input(`pk_${sp.id}_${i}_m3`, P('Volume, m³', 'Объём, м³'), String(l.m3 || ''), 'number'))).join(''),
+        final: P('Issue invoice, packing list and CMR', 'Выписать инвойс, упаковочный лист и CMR'), run: () => {
+          const v = val('veh_' + sp.id, ''), tr = val('trl_' + sp.id, '');
+          const packing = sp.items.map((it, i) => ({ boxes: val(`pk_${sp.id}_${i}_boxes`, ''), net: val(`pk_${sp.id}_${i}_net`, ''), gross: val(`pk_${sp.id}_${i}_gross`, ''), m3: val(`pk_${sp.id}_${i}_m3`, '') }));
+          return submitting([mine('veh_' + sp.id), mine('trl_' + sp.id), mine('pk_' + sp.id)], () => deal((s, role) => DEAL.issueCMR(s, role, sp.id, { vehicle: v, trailer: tr, packing }, nowIso()), P('Invoice, packing list and CMR issued, the goods are on the way', 'Инвойс, упаковочный лист и CMR выписаны, груз в пути'))); } }];
     },
     deliver: id => {
       const d = DL(), c = d && d.cmrs.find(x => x.id === id);
@@ -1246,11 +1289,13 @@
     const d = DL(), c = d && d.cmrs.find(x => x.number === key);
     if (!c) return null;
     const sp = d.specs.find(x => x.id === c.spec_id);
-    return itemHead(c.number, { st: UI.status('cmr', c.status), tone: movesFor('delivery/' + key) ? 'act' : toneOf(c.status) }, movesFor('delivery/' + key) + docBtn('cmr', c.id, P('Open CMR', 'Открыть CMR')), tile('truck')) +
+    return itemHead(c.number, { st: UI.status('cmr', c.status), tone: movesFor('delivery/' + key) ? 'act' : toneOf(c.status) }, movesFor('delivery/' + key) + docBtn('cmr', c.id, P('Open CMR', 'Открыть CMR')) + (c.ship_no ? docBtn('ci', c.id, P('Invoice', 'Инвойс')) + docBtn('pl', c.id, P('Packing list', 'Упаковочный лист')) : ''), tile('truck')) +
       pairs([
         ['#', P('Shipment', 'Отгрузка')],
         [P('Date', 'Дата'), date(c.date)],
         [P('Truck', 'Машина'), c.vehicle],
+        [P('Trailer', 'Прицеп'), c.trailer || ''],
+        [P('Invoice and packing list', 'Инвойс и упаковочный лист'), c.ship_no ? '№ ' + c.ship_no : ''],
         [P('Received', 'Получено'), c.signed_consignee_at ? when(c.signed_consignee_at) : ''],
         ['#', P('Route', 'Маршрут')],
         [P('Sender', 'Отправитель'), n(c.sender.name)],
@@ -1259,7 +1304,9 @@
         [P('Delivery place', 'Место доставки'), n(c.place_delivery)],
         ['#', P('Cargo', 'Груз')], 
         [P('Goods', 'Товары'), lines(c.goods.map(g => `${n(g.name)}, ${num(g.qty)} ${n(g.unit)}`)), true],
+        [P('Boxes', 'Коробов'), c.packing ? num(c.packing.reduce((a, l) => a + (Number(l.boxes) || 0), 0)) : ''],
         [P('Gross weight', 'Вес брутто'), c.gross_weight ? num(c.gross_weight) + ' ' + n('кг') : ''],
+        [P('Volume', 'Объём'), c.packing ? num(Math.round(c.packing.reduce((a, l) => a + (Number(l.m3) || 0), 0) * 100) / 100) + ' ' + P('m³', 'м³') : ''],
         ['Incoterms', c.incoterms],
         sp && [P('Specification', 'Спецификация'), navLink('contract/' + specKey(sp), P('Specification No. ', 'Спецификация №') + sp.number), true]
       ]);
@@ -1268,11 +1315,53 @@
   /* ---------- Timeline ---------- */
   const timelineList = () => `<div class="topline">${UI.backHtml()}</div>` + secHead(secTitle('timeline')) + eventRows(MARKET.timeline(W).slice().reverse());
 
+  /* ---------- the company's own Word templates and buyer list (this browser only) ---------- */
+  const LABELS = 'contract_number, contract_date_short, supplier_name, supplier_bin, supplier_address, supplier_iban, supplier_swift, supplier_bank, supplier_director_short, buyer_name, buyer_reg, buyer_address, buyer_country, buyer_iban, buyer_bank, buyer_email, buyer_director_short, spec_number, spec_date_short, hs_codes, quantity, total, total_words, delivery_terms, delivery_date_short, payment_terms, ship_no, ship_date_short, truck, trailer, from, to, origin, items_count, total_boxes, total_net, total_gross, total_m3';
+  function templatesPanel(){
+    const all = TPL.all();
+    const rowsHtml = TPL.kinds().map(([k, label]) => { const r = all[k];
+      return `<li class="stack"><div class="main"><div class="t1">${esc(label)}</div><div class="t2">${esc(r ? r.name + (r.labels ? ', ' + P(r.labels + ' fields', 'полей: ' + r.labels) : '') : P('Not added. The built-in form is used.', 'Не добавлен. Используется встроенная форма.'))}</div></div>` +
+        `<div class="end"><button type="button" class="btn btn-secondary" data-tplpick="${k}">${esc(r ? P('Replace', 'Заменить') : P('Add', 'Добавить'))}</button>${r ? ` <button type="button" class="btn btn-secondary" data-tplrm="${k}">${esc(P('Remove', 'Убрать'))}</button>` : ''}</div></li>`; }).join('');
+    return panel(P('Your Word templates', 'Ваши шаблоны Word'),
+      `<p class="small" style="margin:0 0 12px">${esc(P('Documents in this deal can be downloaded in your own Word forms. The files stay in this browser.', 'Документы сделки можно скачать в ваших собственных формах Word. Файлы остаются в этом браузере.'))}</p>` +
+      `<ul class="rows">${rowsHtml}</ul><input type="file" id="tplFile" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>` +
+      more(P('How to mark the fields', 'Как отметить поля'), `<p>${esc(P('Where a value goes, type its label in double braces, for example {{buyer_name}}. In a table of goods, put {{item.n}}, {{item.name}}, {{item.qty}}, {{item.unit}}, {{item.price}}, {{item.amount}} (and for a packing list {{item.boxes}}, {{item.net}}, {{item.gross}}, {{item.m3}}) in one row: it repeats for each item.', 'Где должно стоять значение, впишите его метку в двойных фигурных скобках, например {{buyer_name}}. В таблице товаров поставьте в одну строку {{item.n}}, {{item.name}}, {{item.qty}}, {{item.unit}}, {{item.price}}, {{item.amount}} (а для упаковочного листа {{item.boxes}}, {{item.net}}, {{item.gross}}, {{item.m3}}): строка повторится для каждого товара.'))}</p><p class="small">${esc(LABELS)}</p>`));
+  }
+  function myBuyersHtml(){
+    const b = MYBUYERS.get(); if (!b || !b.buyers || !b.buyers.length) return '';
+    const miss = { reg: P('tax ID', 'БИН/ИНН'), email: 'e-mail', bank: P('bank details', 'реквизиты банка') };
+    const ready = b.buyers.filter(x => !x.missing.length).length;
+    return h2(P('Your buyers from ', 'Ваши покупатели из ') + b.file) +
+      `<p class="sub">${esc(P(`${b.buyers.length} buyers, ${ready} ready for a contract. Kept in this browser only.`, `Покупателей: ${b.buyers.length}, готовы к договору: ${ready}. Хранится только в этом браузере.`))}</p>` +
+      `<ul class="rows">${b.buyers.map(x => `<li><span class="lead av av-buy" aria-hidden="true">${esc(initials(x.name))}</span><span class="main"><span class="t1">${esc(x.name)}</span><span class="t2">${x.missing.length ? pill(P('Missing: ', 'Нет: ') + x.missing.map(k => miss[k]).join(', '), 'wait') : pill(P('Ready', 'Готов'), 'ok')}<span class="t2t">${esc([x.country, x.contact].filter(Boolean).join(', '))}</span></span></span><span class="end"><span class="e1">${esc(x.contract || '')}</span></span></li>`).join('')}</ul>` +
+      `<div class="below left"><button type="button" class="textlink" data-buyclear="1">${esc(P('Remove this list', 'Убрать этот список'))}</button></div>`;
+  }
+  async function readFileBuf(f){ return await f.arrayBuffer(); }
+  let tplKind = null;
+  async function onTplFile(f){
+    if (!f || !tplKind) return;
+    try {
+      const buf = await readFileBuf(f);
+      const labels = await TEMPLATE.labels(buf);
+      if (!labels.length) { UI.toast(P('No {{labels}} found in this file. See How to mark the fields.', 'В файле нет меток {{...}}. См. «Как отметить поля».'), true); return; }
+      if (!TPL.set(tplKind, { name: f.name, data: toB64(buf), labels: labels.length, at: nowIso() })) { UI.toast(P('The browser has no room to keep this file', 'В браузере не хватает места для файла'), true); return; }
+      UI.toast(P('Template saved in this browser', 'Шаблон сохранён в этом браузере')); render(0);
+    } catch(e){ UI.toast(UI.t('docxFail', { e: e.message }), true); }
+  }
+  async function onBuyFile(f){
+    if (!f) return;
+    try { const r = await BUYERS.read(await readFileBuf(f)); MYBUYERS.set({ file: f.name, at: nowIso(), buyers: r.buyers });
+      UI.toast(P(`${r.buyers.length} buyers read from ${f.name}`, `Прочитано покупателей: ${r.buyers.length}`)); render(0); }
+    catch(e){ UI.toast(P('Could not read this file: ', 'Не удалось прочитать файл: ') + e.message, true); }
+  }
+
   /* ---------- Companies and the catalog ---------- */
   function companiesList(){
-    const acts = LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`;
+    const acts = (LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`) +
+      `<button type="button" class="btn btn-secondary" data-buyimp="1">${esc(P('Import your buyers', 'Загрузить своих покупателей'))}</button><input type="file" id="buyFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
     return secHead(secTitle('companies'), '', acts) +
       openRows(W.companies.map(x => ({ href: 'companies/' + x.id, av: x.id, t1: short(x.id) + (x.id === acting ? P(', you', ', вы') : ''), st: UI.status('role', x.role), tone: 'off', t2: n(x.city || x.country), e1: n(x.reg) }))) +
+      myBuyersHtml() +
       `<div class="below left"><button type="button" class="textlink" id="reset">${esc(P('Reset demo', 'Сбросить демо'))}</button></div>`;
   }
   const productRow = p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: `${P('min. order ', 'мин. партия ')}${num(p.moq)} ${n(p.unit)}`, e1: `${money(p.price, p.currency)}`, e2: P('per ', 'за ') + n(p.unit) });
@@ -1305,7 +1394,8 @@
           sup && [P('Certificates', 'Сертификаты'), lines((x.certs || []).map(cc => UI.comp(cc))) || esc(P('None listed', 'Не указаны')), true],
           sup && [P('Exports to', 'Экспортирует в'), (x.export_to || []).map(k => RULES.routes[k] ? P(RULES.routes[k].name_en, RULES.routes[k].name_ru) : k).join(', ') || P('None listed', 'Не указано')]
         ]) +
-        (prods.length ? panel(P('Products', 'Товары'), openRows(prods.map(p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: productLine(p), e1: `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}` })))) : '');
+        (prods.length ? panel(P('Products', 'Товары'), openRows(prods.map(p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: productLine(p), e1: `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}` })))) : '') +
+        (x.id === acting ? templatesPanel() : '');
     }
     const p = W.catalog.find(y => y.sku === key);
     if (!p) return null;
@@ -1724,6 +1814,10 @@
     }
     if (ds.actas) { acting = ds.actas; ui = { screen: 'home' }; render(1); UI.toast(P('You now act as ', 'Вы действуете как ') + cname(acting)); return; }
     if (ds.doc) { DOCS[ds.doc](ds.id); return; }
+    if (ds.tplpick) { tplKind = ds.tplpick; const f = $('tplFile'); if (f) { f.value = ''; f.click(); } return; }
+    if (ds.tplrm) { TPL.set(ds.tplrm, null); render(0); return; }
+    if (ds.buyimp) { const f = $('buyFile'); if (f) { f.value = ''; f.click(); } return; }
+    if (ds.buyclear) { MYBUYERS.set(null); render(0); return; }
     if (ds.basket) { const p = W.catalog.find(x => x.id === ds.basket); basket.push({ hs: p.hs, name: p.name, unit: p.unit, qty: Math.max(p.moq || 0, 1000), target_price: '', specification: '', from_product: p.id }); render(0); return; }
     if (ds.unbasket) { basket = basket.filter(l => l.from_product !== ds.unbasket); render(0); return; }
     if (ds.rmline !== undefined) { basket.splice(Number(ds.rmline), 1); render(0); return; }
@@ -1755,6 +1849,7 @@
   }
   $('stage').addEventListener('input', onInput);
   $('stage').addEventListener('change', onInput);
+  $('stage').addEventListener('change', e => { const t = e.target; if (t.id === 'tplFile') onTplFile(t.files && t.files[0]); if (t.id === 'buyFile') onBuyFile(t.files && t.files[0]); });
   PREFILL.zone($('stage'), files => { window.__prefill = regFiles(files); });
   // Local mode: the company you act as, in the header.
   $('acct').addEventListener('change', e => {

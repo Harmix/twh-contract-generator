@@ -122,13 +122,21 @@ function validProduct(p) {
   if (!String(p.name || '').trim()) fail('У товара должно быть наименование.');
   if (!(Number(p.price) > 0)) fail('Укажите цену товара.');
   if (!String(p.unit || '').trim()) fail('Укажите единицу измерения.');
-  if (!/^\d{4}(\.\d{2}(\.\d{2})?)?$/.test(String(p.hs || '').trim())) fail('Код ТН ВЭД в формате 1905 или 1905.32.');
+  if (!/^\d{4}(\.?\d{2}){0,3}$/.test(String(p.hs || '').trim())) fail('Код ТН ВЭД в формате 1905, 1905.32 или 1905329900.');
   return {
     name: String(p.name).trim(), description: p.description || '', hs: String(p.hs).trim(),
     unit: p.unit, price: round2(p.price), currency: p.currency || 'USD',
     moq: Number(p.moq) || 0, packaging: p.packaging || 'Гофротара (картон)',
-    shelf_life_months: Number(p.shelf_life_months) || null, standard: p.standard || ''
+    shelf_life_months: Number(p.shelf_life_months) || null, standard: p.standard || '',
+    ...(packOf(p.pack) ? { pack: packOf(p.pack) } : {})
   };
+}
+/* упаковка короба для упаковочного листа: штук в коробе, нетто и брутто короба (кг), объём (м³) */
+function packOf(p) {
+  if (!p || typeof p !== 'object') return null;
+  const n = v => (Number(v) > 0 ? Number(v) : 0);
+  const pk = { per_box: n(p.per_box), net_box: n(p.net_box), gross_box: n(p.gross_box), m3_box: n(p.m3_box) };
+  return (pk.per_box || pk.net_box || pk.gross_box || pk.m3_box) ? pk : null;
 }
 function addProductRaw(w, supplierId, p) {
   const s = company(w, supplierId);
@@ -158,7 +166,8 @@ function createWorkspace(seed, now) {
 }
 
 /* ---------- подбор поставщиков ---------- */
-const hsMatch = (productHs, lineHs) => String(productHs).startsWith(String(lineHs)) || String(lineHs).startsWith(String(productHs));
+const hsDigits = v => String(v || '').replace(/\D/g, '');
+const hsMatch = (productHs, lineHs) => { const a = hsDigits(productHs), b = hsDigits(lineHs); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };
 
 function defaultDocuments(route, incoterms) {
   const d = ME.derive({ route, incoterms, category: 'bakery', transport: 'road', vat_mode: 'export_0', currency: 'USD', quantity: 1, unit_price: 1 });
@@ -232,7 +241,7 @@ function createRFQ(state, actorId, args, now) {
   if (w.rfqs.some(r => r.buyer_id === buyer.id && ['DRAFT', 'SENT'].includes(r.status))) fail('У вас уже есть открытый RFQ. Завершите или закройте его.');
   const lines = (args.lines || []).filter(l => Number(l.qty) > 0).map(l => {
     const hs = String(l.hs || '').trim();
-    if (!/^\d{4}(\.\d{2}(\.\d{2})?)?$/.test(hs)) fail('У каждой позиции должен быть код ТН ВЭД.');
+    if (!/^\d{4}(\.?\d{2}){0,3}$/.test(hs)) fail('У каждой позиции должен быть код ТН ВЭД.');
     return { hs, name: String(l.name || '').trim() || `Товар ТН ВЭД ${hs}`, unit: l.unit || 'кг', qty: Number(l.qty),
       target_price: Number(l.target_price) > 0 ? round2(l.target_price) : null,
       specification: String(l.specification || '').trim(), from_product: l.from_product || null };
@@ -391,9 +400,9 @@ function acceptOffer(state, actorId, offerId, now) {
   w.offers.filter(x => x.rfq_id === r.id && x.id !== o.id && x.status === 'SUBMITTED').forEach(x => { x.status = 'REJECTED'; });
 
   const products = o.product_ids.map(id => w.catalog.find(p => p.id === id));
-  const items = r.lines.map((l, i) => ({ name: products[i].name, hs: products[i].hs, unit: l.unit, qty: l.qty, price: o.prices[i] }));
+  const items = r.lines.map((l, i) => Object.assign({ name: products[i].name, hs: products[i].hs, unit: l.unit, qty: l.qty, price: o.prices[i] }, products[i].pack ? { pack: products[i].pack } : {}));
   const shelf = Math.min(...products.map(p => p.shelf_life_months || 99));
-  const snap = c => ({ name: c.name, country: c.country, reg: c.reg, rep: c.rep, basis: c.basis, address: c.address, bank: c.bank, iban: c.iban, swift: c.swift });
+  const snap = c => ({ name: c.name, country: c.country, city: c.city || '', email: c.email || '', reg: c.reg, rep: c.rep, basis: c.basis, address: c.address, bank: c.bank, iban: c.iban, swift: c.swift });
   const seed = {
     ref: 'TWH-D-' + pad(w.seq.rfq, 6),
     route: r.route, incoterms: r.incoterms, transport: r.transport, currency: r.currency,

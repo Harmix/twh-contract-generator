@@ -131,7 +131,7 @@ function repOf(s) {
   }
   m = /represented\s+by\s+(?:its\s+)?(?:(general director|managing director|director|ceo|chairman|president)\s+)?(?:mr\.?|ms\.?|mrs\.?\s+)?([^,\n]+?)(?:,\s*([^,\n]+?))?,?\s+acting/i.exec(s);
   if (m) return tidy(m[2]) + (m[1] || m[3] ? ', ' + tidy(m[1] || m[3]).toLowerCase() : '');
-  m = /(?:^|\n)[ \t]*(генеральный директор|директор|general director|managing director|director|ceo)[ \t]*[:_\s]*?[ \t]*([A-ZА-ЯЁ][a-zа-яё]+(?:[ \t]+[A-ZА-ЯЁ]\.[ \t]?[A-ZА-ЯЁ]\.?)?)/i.exec(s);
+  m = /(?:^|\n)[ \t]*(?:[-•][ \t]*)?(генеральный директор|директор|general director|managing director|director|ceo)[ \t]*[:_\s–—-]*?[ \t]*([A-ZА-ЯЁ][a-zа-яё]+(?:[ \t]+(?:[A-ZА-ЯЁ]\.[ \t]?(?:[A-ZА-ЯЁ]\.?)?|[A-ZА-ЯЁ][a-zа-яё]+))?)/i.exec(s);
   if (m) return tidy(m[2]) + ', ' + m[1].toLowerCase();
   return '';
 }
@@ -145,11 +145,17 @@ function regOf(s) {
   if (!kind) kind = digits.length === 12 ? 'БИН' : digits.length === 9 ? 'ИНН' : '';
   return { kind, digits, text: kind ? kind + ' ' + digits : digits };
 }
+// Several accounts (KZT, USD, EUR...): export contracts are paid in dollars, so the USD one wins.
 function ibanOf(s) {
-  const re = /\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b/g;
-  let m;
-  while ((m = re.exec(s))) { const v = m[1]; if (v.startsWith('KZ') && v.length !== 20) continue; return v; }
-  return '';
+  const re = /\b([A-Z]{2}\d{2}[A-Z0-9]{11,30}?)(USD|EUR|KZT|RUB|CNY)?\b/g;
+  let m; const all = [];
+  while ((m = re.exec(s))) {
+    const v = m[1]; if (v.startsWith('KZ') && v.length !== 20) continue;
+    const cur = m[2] || ((/^[ \t]*\(?(USD|EUR|KZT|RUB|CNY)\)?/.exec(s.slice(m.index + m[0].length)) || [])[1]) || '';
+    all.push({ v, cur });
+  }
+  if (!all.length) return '';
+  return (all.find(x => x.cur === 'USD') || all[0]).v;
 }
 const accountOf = s => { const m = /(?:р\/с|р\.\s?с\.|расч[её]тный\s+сч[её]т|сч[её]т|account(?:\s+no\.?|\s+number)?)\s*[:№#]?\s*(\d{20})(?!\d)/i.exec(s); return m ? m[1] : ''; };
 const swiftOf = s => { const m = /(?:SWIFT|BIC|БИК)[\s:()\/A-Za-zА-Яа-я-]{0,14}?\b([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/.exec(s); return m ? m[1] : ''; };
@@ -239,7 +245,7 @@ const unitNorm = u => /^(кг|kg|килограмм)/i.test(u) ? 'кг' : /^(ш�
 const LINE = '(?:^|\\n)[ \\t]*(?:\\d+(?:\\.\\d+)*\\.?[ \\t]*)?';
 function goodsOf(t) {
   const g = {};
-  let m = /(?:ТН\s*ВЭД(?:\s*ЕАЭС)?|ТНВЭД|HS(?:\s*code)?|H\.S\.(?:\s*code)?)[^\d\n]{0,25}(\d{4}(?:[ .]?\d){0,6})/i.exec(t);
+  let m = /(?:ТН\s*ВЭД(?:\s*ЕАЭС)?|ТНВЭД|(?<![A-Za-z])HS(?![A-Za-z])(?:\s*code)?|H\.S\.(?:\s*code)?)[^\d\n]{0,25}(\d{4}(?:[ .]?\d){0,6})/i.exec(t);
   if (m) { const hs = hsNorm(m[1]); if (hs) { g.hs = hs; const cat = categoryOf(hs); if (cat) g.category = cat; } }
   m = new RegExp(LINE + '(?:наименование\\s+(?:товара|продукции)|товар|description\\s+of\\s+goods|goods\\s+description|description|goods|product)[^\\t\\n:]{0,60}?[:\\t][ \\t]*([^\\t\\n]{3,140})', 'i').exec(t);
   if (m) { const v = tidy(m[1].split(/,\s*(?=(?:код|hs|количество|кол-во|quantity|qty|цена|price)(?![a-zа-яё]))/i)[0]); if (v && !/^\d+$/.test(v)) g.name = v; }
@@ -281,7 +287,10 @@ function goodsOf(t) {
 
 /* ---------- the parties ---------- */
 function extract(text) {
-  const t = String(text || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  const t = String(text || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ')
+    // full legal forms, as in requisites sheets, to the short ones the names are matched by
+    .replace(/Товарищество\s+с\s+ограниченной\s+ответственностью/gi, 'ТОО').replace(/Общество\s+с\s+ограниченной\s+ответственностью/gi, 'ООО')
+    .replace(/Акционерное\s+общество/gi, 'АО').replace(/Limited\s+Liability\s+Partnership/gi, 'LLP').replace(/Limited\s+Liability\s+Company/gi, 'LLC');
   const res = { supplier: {}, buyer: {}, any: {}, goods: goodsOf(t) };
   // 1. blocks under a role line (requisites, invoice headers): the most reliable
   for (const b of roleBlocks(t)) merge(res[b.role], details(b.text));
@@ -302,6 +311,9 @@ function extract(text) {
       seen.push(n.name);
       const seg = t.slice(n.index, Math.min(i + 1 < ns.length ? ns[i + 1].index : t.length, n.index + 800));
       const d = details(seg, n.name);
+      // the same company again (a requisites sheet in Russian and English): same tax ID, skip it
+      const prev = res.supplier.name ? res.supplier : null;
+      if (prev && d.regDigits && prev.regDigits === d.regDigits) { seen.pop(); return; }
       const kz = d.country === 'Казахстан', other = d.country && !kz;
       const role = kz && !res.supplier.name ? 'supplier' : other && !res.buyer.name ? 'buyer' : (!res.supplier.name ? 'supplier' : 'buyer');
       merge(res[role], d);

@@ -3,7 +3,7 @@
   "private": true,
   "description": "TradingWays Hub prototype: static front end plus Vercel functions on Neon Postgres",
   "scripts": {
-    "test": "node verify.mjs && node verify-rfq.mjs && node verify-deal.mjs && node verify-bank.mjs"
+    "test": "node verify.mjs && node verify-rfq.mjs && node verify-deal.mjs && node verify-bank.mjs && node verify-docs.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2"

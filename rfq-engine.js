@@ -237,7 +237,7 @@ function matchSuppliers(w, rfq, now) {
 function createRFQ(state, actorId, args, now) {
   const w = clone(state);
   const buyer = needCompany(w, actorId, 'buyer', 'Создание RFQ');
-  if (w.deal) fail('В демо одна сделка. Сбросьте демо, чтобы начать новую.');
+  if (w.deal || w.deal_busy) fail('В демо одна сделка. Сбросьте демо, чтобы начать новую.');
   if (w.rfqs.some(r => r.buyer_id === buyer.id && ['DRAFT', 'SENT'].includes(r.status))) fail('У вас уже есть открытый RFQ. Завершите или закройте его.');
   const lines = (args.lines || []).filter(l => Number(l.qty) > 0).map(l => {
     const hs = String(l.hs || '').trim();
@@ -393,7 +393,7 @@ function acceptOffer(state, actorId, offerId, now) {
   if (r.buyer_id !== buyer.id) fail('Это предложение не по вашему запросу.');
   if (o.status !== 'SUBMITTED') fail('Это предложение уже не на рассмотрении.');
   if (day(now) > o.valid_until) fail(`Предложение ${o.ref} действовало до ${o.valid_until}. Попросите поставщика обновить его.`);
-  if (w.deal) fail('Сделка уже создана.');
+  if (w.deal || w.deal_busy) fail('Сделка уже создана.');
   const supplier = company(w, o.supplier_id);
   o.status = 'ACCEPTED';
   r.status = 'ACCEPTED';
@@ -551,7 +551,8 @@ function bankSync(state, actorId, statement, now) {
 function nextActions(w, actorId) {
   const me = company(w, actorId);
   if (!me) return [{ kind: 'register', text: 'Зарегистрируйте компанию или выберите существующую в шапке' }];
-  if (w.deal) {
+  // deal_busy: сервер скрыл от этой компании чужую сделку (commands.js, view)
+  if (w.deal || w.deal_busy) {
     const role = dealRole(w, actorId);
     if (!role) return [{ kind: 'wait', text: 'Сделка уже заключена с другим поставщиком. Ваша компания в ней не участвует.' }];
     let acts = MD.nextActions(w.deal, role);

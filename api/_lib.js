@@ -1,9 +1,11 @@
 /* Shared code for the deal room API: database, sessions, passwords, JSON in and out.
  * Vercel does not route files whose name starts with "_", so this is not an endpoint.
  *
- * Trust model (a demo, not the platform): the engines run in the browser, the server keeps
- * one shared workspace JSON with a version number and the accounts. Any signed-in tab may
- * replace the workspace; the version only stops two tabs from overwriting each other.
+ * Trust model: the server runs every command itself (api/command.js) for the company and the
+ * role stored with the account, and sends each company only what commands.js view() allows.
+ * The browser never sends a workspace, only a command name and its arguments.
+ * Still a demo in one way: all accounts share one workspace and anyone signed in who is not
+ * a lawyer can reset it, so real company data does not belong here yet.
  * Passwords are hashed with scrypt and a random salt per user. Sessions are random tokens
  * that live in one browser tab (sessionStorage) and come back as "Authorization: Bearer";
  * the database keeps only their sha256.
@@ -13,6 +15,8 @@ const crypto = require('crypto');
 const DEAL = require('../deal-engine.js');
 const MARKET = require('../rfq-engine.js');
 const SEED = require('../deal/seed.js');
+const CMD = require('../commands.js');
+const { dbUrl } = require('../db/url.js');
 
 const WS_ID = 'main';
 const MAX_BODY = 2 * 1024 * 1024;
@@ -26,7 +30,7 @@ function setQuery(fn) { injected = fn; }
 const dbReady = () => !!(injected || process.env.DATABASE_URL);
 async function q(text, params) {
   if (injected) return injected(text, params || []);
-  if (!neonSql) { const { neon } = require('@neondatabase/serverless'); neonSql = neon(process.env.DATABASE_URL); }
+  if (!neonSql) { const { neon } = require('@neondatabase/serverless'); neonSql = neon(dbUrl()); }
   return neonSql.query(text, params || []);
 }
 
@@ -130,14 +134,14 @@ function bearer(req) {
   const m = /^Bearer\s+([A-Za-z0-9_-]{20,200})$/.exec(String(req.headers.authorization || '').trim());
   return m ? m[1] : null;
 }
-const publicAccount = r => ({ id: r.id, email: r.email, name: r.name || '', company_id: r.company_id || '', is_demo: !!r.is_demo });
+const publicAccount = r => ({ id: r.id, email: r.email, name: r.name || '', company_id: r.company_id || '', is_demo: !!r.is_demo, member_role: r.member_role || 'lawyer' });
 async function session(req) {
   const token = bearer(req);
   if (!token) return null;
-  const rows = await q(`select a.id, a.email, a.name, a.company_id, a.is_demo
+  const rows = await q(`select a.id, a.email, a.name, a.company_id, a.is_demo, a.member_role, a.owner_id
                         from twh_demo_sessions s join twh_demo_accounts a on a.id = s.account_id
                         where s.token_hash = $1 and s.expires_at > now()`, [sha256(token)]);
-  return rows[0] ? { account: publicAccount(rows[0]), tokenHash: sha256(token) } : null;
+  return rows[0] ? { account: publicAccount(rows[0]), ownerId: rows[0].owner_id || rows[0].id, tokenHash: sha256(token) } : null;
 }
 async function needSession(req) {
   const s = await session(req);
@@ -152,6 +156,13 @@ function demoEmail(c) {
   return host.split('.')[0].replace(/-demo$/, '') + '.' + c.role + '@example.com';
 }
 const demoName = c => String(c.rep || '').split(',')[0].trim();
+/* One demo account per seed company, plus a lawyer where the seed names one. i is the company's place in the seed. */
+const demoAccounts = () => SEED.companies.flatMap((c, i) => [{ email: demoEmail(c), name: demoName(c), company: c, member_role: 'coordinator', i }]
+  .concat(c.lawyer ? [{ email: demoEmail(c).replace('@', '.lawyer@'), name: c.lawyer, company: c, member_role: 'lawyer', i }] : []));
+const insertDemo = accs => q(`insert into twh_demo_accounts (email, name, company_id, company, is_demo, member_role)
+  select x.email, x.name, x.company_id, x.company, true, x.member_role
+  from jsonb_to_recordset($1::jsonb) as x(email text, name text, company_id text, company jsonb, member_role text)
+  on conflict (email) do nothing`, [JSON.stringify(accs)]);
 async function readWorkspace() {
   const r = await q('select version, data from twh_demo_workspace where id = $1', [WS_ID]);
   return r[0] ? { version: Number(r[0].version), data: r[0].data } : null;
@@ -167,26 +178,33 @@ async function ensureSeeded() {
   if (cur) return cur;
   const W = MARKET.createWorkspace(SEED, nowIso());
   await q(`insert into twh_demo_workspace (id, version, data) values ($1, 1, $2::jsonb) on conflict (id) do nothing`, [WS_ID, JSON.stringify(W)]);
-  const accs = SEED.companies.map((c, i) => ({ email: demoEmail(c), name: demoName(c), company_id: W.companies[i].id, company: c }));
-  await q(`insert into twh_demo_accounts (email, name, company_id, company, is_demo)
-           select x.email, x.name, x.company_id, x.company, true
-           from jsonb_to_recordset($1::jsonb) as x(email text, name text, company_id text, company jsonb)
-           on conflict (email) do nothing`, [JSON.stringify(accs)]);
+  await insertDemo(demoAccounts().map(a => Object.assign(a, { company_id: W.companies[a.i].id })));
   return readWorkspace();
 }
-/* After the seed changes (a renamed demo company gets a new demo email): add the missing demo
-   accounts and unlink demo accounts that no longer match a seed company, so they drop off the list. */
-async function syncDemoAccounts() {
-  const emails = SEED.companies.map(demoEmail);
-  const accs = SEED.companies.map(c => ({ email: demoEmail(c), name: demoName(c), company_id: '', company: c }));
-  await q(`insert into twh_demo_accounts (email, name, company_id, company, is_demo)
-           select x.email, x.name, x.company_id, x.company, true
-           from jsonb_to_recordset($1::jsonb) as x(email text, name text, company_id text, company jsonb)
-           on conflict (email) do nothing`, [JSON.stringify(accs)]);
+/* After the seed changes (a renamed demo company gets a new demo email, a company gets a lawyer):
+   add the missing demo accounts, linked to the company if it is in the workspace now, and unlink
+   demo accounts that no longer match a seed company, so they drop off the list. */
+async function syncDemoAccounts(W) {
+  const accs = demoAccounts(), emails = accs.map(a => a.email);
+  const idOf = a => ((W && W.companies.find(c => c.email === String(a.company.email).toLowerCase())) || {}).id || '';
+  await insertDemo(accs.map(a => Object.assign(a, { company_id: idOf(a) })));
   await q(`update twh_demo_accounts set company_id = '' where is_demo and not (email = any($1::text[]))`, [emails]);
 }
-const looksLikeWorkspace = d => !!(d && typeof d === 'object' && !Array.isArray(d) && d.v === 4 &&
-  Array.isArray(d.companies) && Array.isArray(d.catalog) && Array.isArray(d.rfqs) && Array.isArray(d.offers) && Array.isArray(d.events));
+
+/* Run change(full workspace) and save the result, again from the newest version if someone saved
+   first. change returns the new workspace, or the same object when there is nothing to save. */
+async function updateWorkspace(change) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const cur = await ensureSeeded();
+    const next = change(cur.data);
+    if (next === cur.data) return cur;
+    const rows = await q(`update twh_demo_workspace set version = version + 1, data = $1::jsonb, updated_at = now()
+                          where id = $2 and version = $3 returning version`, [JSON.stringify(next), WS_ID, cur.version]);
+    if (rows.length) return { version: Number(rows[0].version), data: next };
+  }
+  throw new ApiError(409, 'busy');
+}
+const viewFor = (data, account) => CMD.view(data, account.company_id);
 
 /* Registration data kept with the account, so the company comes back after a reset. */
 function cleanCompany(p) {
@@ -208,6 +226,6 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 module.exports = {
   q, setQuery, dbReady, ApiError, send, route, query, readBody, sameOrigin,
   hashPassword, verifyPassword, sha256, createSession, bearer, session, needSession, publicAccount,
-  readWorkspace, readVersion, ensureSeeded, syncDemoAccounts, looksLikeWorkspace, cleanCompany, isDealError, demoEmail,
-  normEmail, EMAIL_RE, UUID_RE, nowIso, MARKET, SEED, WS_ID
+  readWorkspace, readVersion, ensureSeeded, syncDemoAccounts, demoAccounts, updateWorkspace, viewFor, cleanCompany, isDealError,
+  normEmail, EMAIL_RE, UUID_RE, nowIso, MARKET, CMD, SEED, WS_ID
 };

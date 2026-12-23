@@ -95,3 +95,18 @@ create table if not exists twh_demo_workspace (
   data        jsonb not null,
   updated_at  timestamptz not null default now()
 );
+
+-- Команда компании (0.8). member_role: admin ведёт всё и приглашает людей, coordinator ведёт сделки,
+-- lawyer читает и проверяет документы. owner_id: кто пригласил, то есть аккаунт, который
+-- зарегистрировал компанию; у него самого null.
+alter table twh_demo_accounts add column if not exists member_role text not null default 'admin'
+  check (member_role in ('admin', 'coordinator', 'lawyer'));
+alter table twh_demo_accounts add column if not exists owner_id uuid references twh_demo_accounts(id) on delete cascade;
+update twh_demo_accounts set member_role = 'coordinator' where is_demo and member_role = 'admin';
+
+create table if not exists twh_demo_invites (
+  token_hash  text primary key,                  -- sha256 от токена из ссылки, сам токен не хранится
+  account_id  uuid not null unique references twh_demo_accounts(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null default now() + interval '7 days'
+);

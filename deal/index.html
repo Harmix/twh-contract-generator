@@ -24,14 +24,16 @@
 <script src="../docx.js?v=7"></script>
 <script src="../deal-engine.js?v=9"></script>
 <script src="../bank-alatau.js?v=9"></script>
-<script src="../rfq-engine.js?v=8"></script>
-<script src="../ui.js?v=13"></script>
+<script src="../rfq-engine.js?v=9"></script>
+<script src="../team-engine.js?v=1"></script>
+<script src="../commands.js?v=1"></script>
+<script src="../ui.js?v=14"></script>
 <script src="../prefill.js?v=3"></script>
 <script src="../template-fill.js?v=1"></script>
 <script src="../buyers-import.js?v=1"></script>
-<script src="seed.js?v=4"></script>
-<script src="api.js?v=2"></script>
-<link rel="stylesheet" href="../ui.css?v=24">
+<script src="seed.js?v=5"></script>
+<script src="api.js?v=3"></script>
+<link rel="stylesheet" href="../ui.css?v=25">
 </head>
 <body class="deal">
 
@@ -97,6 +99,7 @@
   const LIVE = { on: false, ready: false };
   let account = null, version = 0, demoList = [];
   let W = null, acting = null, basket = [], drafts = {}, ui = { screen: 'home' };
+  let team = null, invite = null;       // people of this company; an invite link being accepted
   const secret = { pass: '' };          // the password being typed: memory only, never saved
   const acctKey = () => 'twh-account-v1:' + (account ? account.id : 'guest');
   const load = k => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch(e){ return null; } };
@@ -105,8 +108,8 @@
     clearTimeout(saveT);
     if (!LIVE.ready) return;
     try {
-      if (LIVE.on) localStorage.setItem(acctKey(), JSON.stringify({ basket, drafts, ui }));
-      else localStorage.setItem(KEY, JSON.stringify({ W, acting, basket, drafts, ui }));
+      if (LIVE.on) localStorage.setItem(acctKey(), JSON.stringify({ basket, drafts, ui, seen }));
+      else localStorage.setItem(KEY, JSON.stringify({ W, acting, basket, drafts, ui, seen }));
     } catch(e){}
   };
   const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 250); };
@@ -119,6 +122,7 @@
     acting = (okSaved && saved.acting && MARKET.company(W, saved.acting)) ? saved.acting : W.companies.find(c => c.role === 'buyer').id;
     basket = (okSaved && saved.basket) || [];
     drafts = (okSaved && saved.drafts) || {};
+    seen = (okSaved && saved.seen) || {};
     ui = migrateUi(okSaved && saved.ui, okSaved && saved.tab, { screen: 'home' });
     LIVE.on = false; LIVE.ready = true;
   }
@@ -127,6 +131,7 @@
     const s = load(acctKey()) || {};
     basket = Array.isArray(s.basket) ? s.basket : [];
     drafts = s.drafts && typeof s.drafts === 'object' ? s.drafts : {};
+    seen = s.seen && typeof s.seen === 'object' ? s.seen : {};
     ui = migrateUi(s.ui, s.tab, account ? { screen: 'home' } : { screen: 'flow', flow: 'signin', step: 0 });
   }
   /* Saves from earlier versions: the open tab under home, or the old deal file screens,
@@ -140,6 +145,14 @@
   }
 
   const me = () => (W ? MARKET.company(W, acting) : null);
+  /* The person: their role decides which buttons they get. The server checks the same table again.
+     Local mode has no accounts, so one person does everything. */
+  let seen = {};                        // number of the last message read, per company and channel
+  const memberRole = () => LIVE.on ? (account ? account.member_role : 'lawyer') : 'admin';
+  const ctx = () => ({ company_id: acting, member_role: memberRole(), user: LIVE.on && account ? { id: account.id, name: account.name } : { id: '', name: '' } });
+  const can = name => CMD.allowed(memberRole(), name);
+  const actsOf = id => id === acting ? TEAM.nextActions(W, id, memberRole()) : MARKET.nextActions(W, id);
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   const DL = () => W.deal;
   const myRole = () => MARKET.dealRole(W, acting);
   const cname = id => { const c = MARKET.company(W, id); return c ? n(c.name) : ''; };
@@ -162,17 +175,18 @@
   /* rescue: what the screen looked like before an action that the server has not saved yet,
      so a conflict can bring back the step, the drafts and the basket. */
   let rescue = null;
-  function run(fn, okMsg){
+  /* One command from commands.js. It runs here at once, so the screen answers without waiting,
+     and in live mode the server runs it again and its result replaces ours. */
+  function run(name, args, okMsg){
     try {
       const before = { drafts: Object.assign({}, lastKeep || drafts), ui: JSON.parse(JSON.stringify(ui)), basket: JSON.parse(JSON.stringify(basket)) };
-      W = fn(W); save();
-      if (LIVE.on) { if (!rescue) rescue = before; push(); }
+      W = CMD.run(W, ctx(), name, args, nowIso()); save();
+      if (LIVE.on) { if (!rescue) rescue = before; queue.push({ id: uuid(), name, args: JSON.parse(JSON.stringify(args || {})) }); push(); }
       if (okMsg) UI.toast(okMsg);
       return true;
     }
     catch(e){ if (e instanceof DEAL.DealError){ UI.toast(UI.tr(e.message), true); return false; } throw e; }
   }
-  const deal = (fn, okMsg) => run(w => MARKET.dealCmd(w, acting, fn), okMsg);
 
   /* ---------- small builders ---------- */
   const opt = (list, cur) => list.map(([v, txt]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(txt)}</option>`).join('');
@@ -180,6 +194,7 @@
   const markHtml = key => marks()[key] ? `<span class="from-file" data-ff="${esc(key)}">${esc(UI.t('fromFile'))}</span>` : '';
   const input = (key, label, def, type) => `<label class="field"><span>${esc(label)}</span><input id="${esc(key)}" data-k="${esc(key)}" type="${type || 'text'}" value="${esc(val(key, def))}" autocomplete="off"${type === 'number' ? ' step="any" inputmode="decimal"' : ''}>${markHtml(key)}</label>`;
   const select = (key, label, list, def, hint) => `<label class="field"><span>${esc(label)}</span><select id="${esc(key)}" data-k="${esc(key)}">${opt(list, val(key, def))}</select>${markHtml(key)}${hint ? `<span class="hint" data-hint="${esc(key)}">${esc(hint)}</span>` : ''}</label>`;
+  const area = (key, label, def) => `<label class="field"><span>${esc(label)}</span><textarea id="${esc(key)}" data-k="${esc(key)}" rows="3" maxlength="2000">${esc(val(key, def))}</textarea></label>`;
   const row = (...cells) => `<div class="row">${cells.join('')}</div>`;
   const check = (key, label, def) => `<label class="check"><input type="checkbox" data-k="${esc(key)}"${val(key, def) ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   const kv = rows => `<ul class="kv">${rows.filter(Boolean).map(([k, v]) => `<li><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></li>`).join('')}</ul>`;
@@ -191,7 +206,7 @@
   const emailOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim());
   const demoLabel = a => {
     const nm = UI.n(a.company_name).replace(/^(ТОО|ООО|АО|ИП|АКБ)\s+/, '').replace(/^«(.*)»$/, '$1').replace(/\s+(LLC|LLP|JSC|Ltd)$/, '');
-    return nm + ', ' + UI.status('role', a.role).toLowerCase();
+    return nm + ', ' + UI.status('role', a.role).toLowerCase() + (a.member_role === 'lawyer' ? P(', lawyer', ', юрист') : '');
   };
   /* Short company name for the header and calm lines: no legal form, no quotes. */
   const short = id => { const c = MARKET.company(W, id); if (!c) return ''; return n(c.name).replace(/^(ТОО|ООО|АО|ИП|АКБ)\s+/, '').replace(/^«(.*)»$/, '$1').replace(/\s+(LLC|LLP|JSC|Ltd)$/, ''); };
@@ -204,7 +219,7 @@
     const top = document.querySelector('.top');
     let html = '';
     if (LIVE.ready && LIVE.on && account && W) {
-      html = `<button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="${$('menu').hidden ? 'false' : 'true'}" title="${esc(cname(acting))}">${esc(short(acting) || account.email)}</button>`;
+      html = `<button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="${$('menu').hidden ? 'false' : 'true'}" title="${esc(cname(acting))}">${esc((memberRole() === 'lawyer' ? P('Lawyer, ', 'Юрист, ') : '') + (short(acting) || account.email))}</button>`;
     } else if (LIVE.ready && !LIVE.on && W) {
       const o = role => W.companies.filter(c => c.role === role).map(c => [c.id, n(c.name)]);
       html = `<select id="acting" class="hsel" aria-label="${esc(P('Acting as', 'Вы действуете как'))}" title="${esc(P('Acting as', 'Вы действуете как'))}">
@@ -218,7 +233,7 @@
   const menu = {
     open(){
       const m = $('menu'), c = me();
-      $('menuText').innerHTML = `<h2>${esc(c ? n(c.name) : '')}</h2><p>${esc((c ? UI.status('role', c.role) + ', ' : '') + (account.name ? account.name + ', ' : '') + account.email)}</p>`;
+      $('menuText').innerHTML = `<h2>${esc(c ? n(c.name) : '')}</h2><p>${esc((c ? UI.status('role', c.role) + ', ' : '') + roleName(memberRole()).toLowerCase() + ', ' + (account.name ? n(account.name) + ', ' : '') + account.email)}</p>`;
       $('signOut').textContent = P('Sign out', 'Выйти');
       m.hidden = false; m.classList.remove('shut'); void m.offsetWidth; m.classList.add('show');
       const w = $('who'); if (w) w.setAttribute('aria-expanded', 'true');
@@ -316,6 +331,8 @@
     if (/^Сделка уже заключена с другим поставщиком/.test(s)) return 'This deal went to another supplier. Your company is not part of it.';
     return UI.clean(s);
   }
+  const docLabel = v => v.kind === 'contract' ? P('contract ', 'договор ') + v.ref : P('specification No. ', 'спецификация №') + v.ref.replace(/\D/g, '');
+  const docPlace = v => v.kind === 'contract' ? 'contract/' + v.ref : 'contract/spec-' + v.ref.replace(/\D/g, '');
   // One engine action becomes one row in Your move and one flow: { flow, arg, h, sub, go, item }.
   // sub is the one line under it: why, or by when. item is the place the action belongs to.
   function describe(a){
@@ -340,6 +357,8 @@
     if (a.kind === 'bank_sync') { const link = (W.bank_links || {})[acting]; const refs = d.payments.filter(p => !p.release_on && ['AWAITING_PAYMENT', 'PAID_UNCONFIRMED'].includes(p.status)).map(p => p.ref); return { flow: 'sync', item: 'payments', h: P('Check the bank statement', 'Проверьте выписку банка'), sub: P(`${BANK.BANKS[link.bank].short} may already show ${refs.join(', ')}.`, `В выписке ${BANK.BANKS[link.bank].short} может уже быть ${refs.join(', ')}.`), go: P('Check statement', 'Проверить выписку') }; }
     if (a.kind === 'bank_connect') return { flow: 'bank', item: 'payments', h: P('Connect your bank statement', 'Подключите выписку банка'), sub: P('Then payments are confirmed from the statement, not by hand.', 'Тогда оплаты будут подтверждаться по выписке, а не вручную.'), go: P('Connect bank', 'Подключить банк') };
     if (a.kind === 'register_contract') return { flow: 'contractreg', item: 'contract/' + d.contract.number, h: P(`Add the bank registration number for ${d.contract.number}`, `Укажите учётный номер договора ${d.contract.number}`), sub: P('Your bank gives it when it registers the contract. Without it the bank stops payments over $10,000.', 'Банк присваивает его при постановке договора на учёт. Без него банк не пропустит оплату больше 10 000 долларов.'), go: P('Add number', 'Указать номер') };
+    if (a.kind === 'review') { const v = W.reviews.find(x => x.id === a.id); return { flow: 'review', arg: a.id, item: docPlace(v), h: P(`Review ${docLabel(v)}`, `Проверьте: ${docLabel(v)}`), sub: P(`Version ${v.version}`, `Версия ${v.version}`) + (v.requested_by.name ? P(`, asked by ${n(v.requested_by.name)}`, `, просит ${n(v.requested_by.name)}`) : '') + (v.comment ? ': ' + v.comment : ''), go: P('Review', 'Проверить') }; }
+    if (a.kind === 'review_changes') { const v = W.reviews.find(x => x.id === a.id); return { flow: 'changes', arg: a.id, item: docPlace(v), h: P(`The lawyer asks for changes in ${docLabel(v)}`, `Юрист просит правки: ${docLabel(v)}`), sub: v.note, go: P('See what to do', 'Что дальше') }; }
     if (a.kind === 'register') return { flow: 'reg', h: P('Register your company', 'Зарегистрируйте компанию'), sub: '', go: P('Start', 'Начать') };
     return null;
   }
@@ -347,12 +366,21 @@
      once connected, the statement confirms payments by itself. */
   function myMoves(){
     if (!W || !me()) return [];
-    const acts = MARKET.nextActions(W, acting);
-    return acts.filter(a => a.kind === 'bank_connect').concat(acts.filter(a => a.kind !== 'wait' && a.kind !== 'bank_connect')).map(describe).filter(Boolean);
+    const acts = actsOf(acting);
+    return acts.filter(a => a.kind === 'bank_connect').concat(acts.filter(a => a.kind !== 'wait' && a.kind !== 'bank_connect')).map(a => { const m = describe(a); if (m) m.left = TEAM.daysLeft(W, a, nowIso()); return m; }).filter(Boolean);
   }
   const moveBtn = (m, primary, id) => `<button type="button" class="btn${primary ? '' : ' btn-secondary'}"${id ? ` id="${id}"` : ''} data-start="${m.flow}"${m.arg ? ` data-arg="${esc(m.arg)}"` : ''}>${esc(m.go)}</button>`;
+  /* Overdue and nearly due steps are marked; anything further away stays quiet. */
+  const dueHtml = k => k == null || k > 2 ? '' : `<div class="t2 due">${pill(k < 0 ? P(k === -1 ? 'Overdue by 1 day' : `Overdue by ${-k} days`, `Просрочено на ${-k} дн.`) : k === 0 ? P('Due today', 'Срок сегодня') : k === 1 ? P('Due tomorrow', 'Срок завтра') : P('Due in 2 days', 'Осталось 2 дня'), k < 0 ? 'late' : 'wait')}</div>`;
+  /* What the other side of the deal owes, and a button to remind them once a day. */
+  function partnerHtml(brief){   // brief: the card above already says who we wait for
+    if (!W || !me() || !can('nudge')) return '';
+    const s = TEAM.partnerStep(W, acting); if (!s) return '';
+    const now = nowIso(), free = TEAM.canNudge(W, acting, s.action, now), left = TEAM.daysLeft(W, s.action, now);
+    return `<div class="partner">${brief ? '' : `<span class="small">${esc(waitingLine([{ id: s.company_id, a: s.action }]))}</span>`}${dueHtml(left)}${free ? `<button type="button" class="textlink" data-nudge="1">${esc(P('Remind them', 'Напомнить'))}</button>` : `<span class="small">${esc(P('Reminder sent', 'Напоминание отправлено'))}</span>`}</div>`;
+  }
   /* Live mode: who else can move the deal now, among the companies that matter to you. */
-  const firstAct = id => { const acts = MARKET.nextActions(W, id); return acts.find(a => a.kind === 'bank_connect') || acts.find(a => a.kind !== 'wait' && a.kind !== 'bank_connect') || null; };
+  const firstAct = id => { const acts = actsOf(id); return acts.find(a => a.kind === 'bank_connect') || acts.find(a => a.kind !== 'wait' && a.kind !== 'bank_connect') || null; };
   function liveOthers(){
     const d = DL(), c = me();
     let ids = [];
@@ -382,6 +410,8 @@
   /* The engine's waiting line, split for the status block: a label for the state, a short headline, one line under it. */
   function waitParts(s){
     let m;
+    if (/^Документ на проверке у юриста/.test(s)) return { lbl: P('Waiting on your lawyer', 'Ждём вашего юриста'), h: P('Contract under legal review', 'Договор на проверке'), sub: P('You can approve it once the lawyer is done.', 'Согласовать можно будет после ответа юриста.'), own: true };
+    if (/^Документов на проверку нет/.test(s)) return { ic: 'check', lbl: P('All clear', 'Всё сделано'), h: P('Nothing to review', 'Проверять нечего'), sub: P('Documents show up here when a colleague asks you to review them.', 'Документы появятся здесь, когда коллега попросит их проверить.'), own: true };
     if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return { lbl: P('Demo in use', 'Демо занято'), h: P('This demo already has a deal', 'В демо уже идёт сделка'), sub: P('Reset the demo in Companies to start yours.', 'Сбросьте демо в разделе «Компании», чтобы начать свою.') };
     if ((m = /^Ждём согласования договора от стороны «(.+)»$/.exec(s))) return { lbl: P(`Waiting on the ${n(m[1]).toLowerCase()}`, `Ждём сторону «${m[1]}»`), h: P('Contract approval', 'Согласование договора'), sub: P(`You approved it. The ${n(m[1]).toLowerCase()} reviews it next.`, `Вы согласовали. Дальше договор смотрит сторона «${m[1]}».`) };
     if ((m = /^Ждём предложений по (\S+) от (\d+) поставщиков \(до (\S+)\)$/.exec(s))) return { lbl: P('Waiting on suppliers', 'Ждём поставщиков'), h: P(`Offers for ${m[1]}`, `Предложения по ${m[1]}`), sub: P(`${m[2]} suppliers can reply until ${date(m[3])}.`, `Поставщиков: ${m[2]}, ответить можно до ${date(m[3])}.`), until: m[3] };
@@ -394,20 +424,21 @@
   function homeHtml(){
     if (LIVE.on && !me()) return `<h1 class="q">${esc(P('Your company is not in the demo', 'Вашей компании нет в демо'))}</h1><p class="sub">${esc(P('Sign out and create a new account.', 'Выйдите и создайте новый аккаунт.'))}</p>`;
     const moves = myMoves();
-    let top;
+    let top, brief = false;
     if (moves.length) {
       top = `<section class="now move"><span class="now-ic t-act" aria-hidden="true">${icon('move')}</span><div class="now-b"><h1 class="q lbl">${esc(P('Your move', 'Ваш ход'))}</h1>
-        <ul class="rows moves">${moves.map((m, i) => `<li><div class="main"><div class="t1">${esc(m.h)}</div>${m.sub ? `<div class="t2">${esc(m.sub)}</div>` : ''}</div><div class="end">${moveBtn(m, i === 0, i === 0 ? 'go' : '')}</div></li>`).join('')}</ul></div></section>`;
+        <ul class="rows moves">${moves.map((m, i) => `<li><div class="main"><div class="t1">${esc(m.h)}</div>${m.sub ? `<div class="t2">${esc(m.sub)}</div>` : ''}${dueHtml(m.left)}</div><div class="end">${moveBtn(m, i === 0, i === 0 ? 'go' : '')}</div></li>`).join('')}</ul></div></section>`;
     } else {
-      const acts = MARKET.nextActions(W, acting);
+      const acts = actsOf(acting);
       const done = !!(DL() && DL().specs.length && DL().specs.every(s => s.status === 'FULFILLED') && myRole());
       const wait = acts.find(a => a.kind === 'wait');
       const st = done ? { ic: 'check', lbl: P('Complete', 'Завершено'), h: P('The deal is complete', 'Сделка завершена'), sub: P('The goods arrived and every payment matched its invoice.', 'Груз получен, все платежи сверены со счетами.') }
         : wait ? waitParts(wait.text) : { ic: 'check', lbl: P('All clear', 'Всё сделано'), h: P('Nothing to do right now', 'Сейчас от вас ничего не требуется'), sub: '' };
+      brief = !st.own;
       let btn = '';
       if (LIVE.on) {
         // Another person has the next step: say who, calmly. Their tab updates by itself.
-        const others = done ? [] : liveOthers();
+        const others = done || st.own ? [] : liveOthers();
         if (others.length) {
           if (st.until) {
             const names = others.map(o => short(o.id));
@@ -420,7 +451,7 @@
         // Point to the company that can move the deal now.
         const ids = [DL() && DL().parties.buyer_id, DL() && DL().parties.supplier_id].filter(Boolean).concat(W.companies.map(c => c.id));
         const next = ids.find(id => id !== acting && MARKET.nextActions(W, id).some(a => a.kind !== 'wait'));
-        if (next) {
+        if (next && !st.own) {
           if (!st.until) st.sub = P(`${cname(next)} has the next step.`, `Следующий шаг за «${cname(next)}».`);
           btn = `<button type="button" class="btn" id="go" data-actas="${esc(next)}">${esc(P('Continue as ', 'Продолжить как ') + cname(next))}</button>`;
         }
@@ -431,7 +462,7 @@
     const figs = figures();
     const ev = myEvents().slice(-5).reverse();
     // the deal stages belong to the status, so they sit inside its card
-    top = top.replace(/<\/section>$/, stagesHtml() + '</section>');
+    top = top.replace(/<\/section>$/, () => partnerHtml(brief) + stagesHtml() + '</section>');
     const figHead = DL() && myRole() ? P('This deal', 'Эта сделка') : me() && me().role === 'buyer' ? P('Your request', 'Ваш запрос') : P('Requests and offers', 'Запросы и предложения');
     // Under the status: the figures as a short list of facts beside the recent activity (stacked on a phone).
     const figsHtml = figs.length ? `<section class="home-figs"><h2 class="h2">${esc(figHead)}</h2>${moneyBar()}<dl class="figs" aria-label="${esc(figHead)}">${figs.map(f => `<div class="fig"><dt class="k">${f.sw ? `<i class="sw ${f.sw}" aria-hidden="true"></i>` : f.ic ? icon(f.ic) : ''}${esc(f.k)}</dt><dd class="v">${f.v}</dd></div>`).join('')}</dl></section>` : '';
@@ -442,7 +473,7 @@
   function stagesHtml(){
     if (!W || !me()) return '';
     const d = DL(), mine = d && myRole();
-    if (d && !mine) return '';
+    if ((d && !mine) || W.deal_busy) return '';
     let at = 0;
     if (mine) {
       const done = d.specs.length && d.specs.every(s => s.status === 'FULFILLED');
@@ -477,7 +508,7 @@
       if (d.deal.payment_preset === 'escrow' || Number(s.escrow)) f.push([P('In escrow', 'На эскроу'), s.escrow, '', 'bank']);
       return f.map(([k, v, sw, ic]) => ({ k, v: bigMoney(v, cur), sw, ic }));
     }
-    if (d) return [];
+    if (d || W.deal_busy) return [];
     if (c.role === 'buyer') {
       const r = W.rfqs.filter(x => x.buyer_id === acting && ['DRAFT', 'SENT'].includes(x.status)).pop();
       if (!r) return [];
@@ -638,7 +669,7 @@
       const rfq = W.rfqs.find(x => x.id === r);
       if (!rfq) return null;
       return [{ h: P('Why are you declining?', 'Почему отказываетесь?'), sub: P('The buyer sees your reason.', 'Покупатель увидит причину.'), body: input('o_reason', P('Reason', 'Причина'), ''),
-        final: P('Decline request', 'Отказаться'), run: () => { const why = val('o_reason', ''); return submitting([mine('o_')], () => run(w => MARKET.declineRFQ(w, acting, rfq.id, why, nowIso()), P('You declined the request', 'Вы отказались от запроса'))); } }];
+        final: P('Decline request', 'Отказаться'), run: () => { const why = val('o_reason', ''); return submitting([mine('o_')], () => run('declineRFQ', { rfq_id: rfq.id, reason: why }, P('You declined the request', 'Вы отказались от запроса'))); } }];
     },
     contract: () => {
       const d = DL(); if (!d || d.contract.status === 'AGREED') return null;
@@ -648,13 +679,54 @@
         body: kv([[P('Supplier', 'Поставщик'), n(cf.supplier_name)], [P('Buyer', 'Покупатель'), n(cf.buyer_name)], [P('Contract value', 'Сумма договора'), money(d.deal.frame_limit, d.deal.currency)],
           [P('Delivery', 'Поставка'), `${d.deal.incoterms}, ${n(d.deal.delivery_place)}`], [P('Payment', 'Оплата'), UI.preset(d.deal.payment_preset)], [P('Approvals', 'Согласования'), appr]]),
         below: docLink('contract', '', P('Read the full contract', 'Прочитать договор')),
-        final: P('Approve contract', 'Согласовать договор'), run: () => run(w => MARKET.approveContract(w, acting, nowIso()), P('You approved the contract', 'Договор согласован с вашей стороны')) }];
+        final: P('Approve contract', 'Согласовать договор'), run: () => run('approveContract', {}, P('You approved the contract', 'Договор согласован с вашей стороны')) }];
     },
     contractreg: () => {
       const d = DL(); if (!d || !myRole()) return null;
       return [{ h: P('Contract registration number', 'Учётный номер договора'), sub: P(`Your bank gives it when it registers contract ${d.contract.number}. Each payment under the contract quotes it, or the bank stops payments over $10,000.`, `Банк присваивает его при постановке договора ${d.contract.number} на учёт. Его указывают в каждом платеже, иначе банк не пропустит оплату больше 10 000 долларов.`),
         body: input('creg', P('Registration number', 'Учётный номер'), d.contract.reg_number || ''),
-        final: P('Save number', 'Сохранить номер'), run: () => { const v = val('creg', ''); return submitting([mine('creg')], () => deal((s, role) => DEAL.setContractReg(s, role, v, nowIso()), P('Registration number saved. Invoices and shipping documents now show it.', 'Учётный номер сохранён. Он появится в счетах и документах на отгрузку.'))); } }];
+        final: P('Save number', 'Сохранить номер'), run: () => { const v = val('creg', ''); return submitting([mine('creg')], () => run('setContractReg', { number: v }, P('Registration number saved. Invoices and shipping documents now show it.', 'Учётный номер сохранён. Он появится в счетах и документах на отгрузку.'))); } }];
+    },
+    /* ask your own lawyer to look at a document before you approve it */
+    askreview: arg => {
+      const [kind, id] = String(arg || 'contract').split(':'), doc = W && TEAM.docOf(W, kind, id);
+      const cur = doc && TEAM.reviewOf(W, acting, kind, id);
+      if (!doc || !doc.open || !can('requestReview') || (cur && cur.status === 'REQUESTED')) return null;
+      return [{ h: P(`Send ${docLabel({ kind, ref: doc.ref })} to your lawyer?`, `Отправить юристу: ${docLabel({ kind, ref: doc.ref })}?`), sub: P('You approve it after the lawyer answers. The other side does not see this.', 'Согласовать можно будет после ответа юриста. Вторая сторона этого не видит.'),
+        body: area('rv_comment', P('What to look at, optional', 'На что обратить внимание, можно пропустить'), ''),
+        final: P('Send for review', 'Отправить на проверку'), run: () => { const c = val('rv_comment', ''); return submitting([mine('rv_')], () => run('requestReview', { kind, id: id || '', comment: c }, P('Sent to your lawyer', 'Отправлено юристу'))); } }];
+    },
+    review: id => {
+      const v = W && (W.reviews || []).find(x => x.id === id);
+      if (!v || v.status !== 'REQUESTED' || !can('decideReview')) return null;
+      const doc = TEAM.docOf(W, v.kind, v.doc_id); if (!doc || !doc.open || doc.version !== v.version) return null;
+      const no = val('rv_ok', 'yes') === 'no';
+      return [{ h: P(`Review ${docLabel(v)}`, `Проверка: ${docLabel(v)}`), sub: P(`Version ${v.version}.`, `Версия ${v.version}.`) + (v.comment ? ' ' + v.comment : ''),
+        body: `<p style="margin:0 0 20px">${docLink(v.kind === 'contract' ? 'contract' : 'spec', v.doc_id, P('Read the document', 'Прочитать документ'))}</p>` +
+          select('rv_ok', P('Your answer', 'Ваш ответ'), [['yes', P('Approve', 'Согласовать')], ['no', P('Ask for changes', 'Попросить правки')]], 'yes') + area('rv_note', P('Comment for your colleague', 'Комментарий для коллеги'), ''),
+        final: P('Send answer', 'Отправить ответ'), run: () => { const ok = val('rv_ok', 'yes') === 'yes', note = val('rv_note', ''); return submitting([mine('rv_')], () => run('decideReview', { review_id: v.id, ok, note }, ok ? P('Document approved', 'Документ согласован') : P('Changes requested', 'Правки запрошены'))); } }];
+    },
+    changes: id => {
+      const v = W && (W.reviews || []).find(x => x.id === id);
+      if (!v || v.status !== 'CHANGES' || !can('cancelReview')) return null;
+      const doc = TEAM.docOf(W, v.kind, v.doc_id); if (!doc || !doc.open || doc.version !== v.version) return null;
+      return [{ h: P('The lawyer asks for changes', 'Юрист просит правки'), sub: v.decided_by && v.decided_by.name ? n(v.decided_by.name) : '',
+        body: `<p class="note">${esc(v.note)}</p>` + kv([[P('Document', 'Документ'), docLabel(v)]]) + `<p class="small" style="margin:0 0 24px">${esc(P('Agree the change with the other side in Messages, then send the document to the lawyer again.', 'Договоритесь о правке со второй стороной в сообщениях, затем отправьте документ юристу ещё раз.'))}</p>`,
+        below: `<button type="button" class="textlink" data-start="askreview" data-arg="${esc(v.kind + ':' + v.doc_id)}">${esc(P('Send to the lawyer again', 'Отправить юристу ещё раз'))}</button> <button type="button" class="textlink" data-unreview="${esc(v.id)}">${esc(P('Go on without this review', 'Продолжить без этой проверки'))}</button>`,
+        final: P('Open messages', 'Открыть сообщения'), run: () => ({ screen: 'sec', sec: 'messages' }) }];
+    },
+    /* the company's admin adds a person; TWH sends no email, so the link is copied and passed on */
+    invite: () => {
+      if (!LIVE.on || !account || account.is_demo || memberRole() !== 'admin') return null;
+      return [{ h: P('Invite a colleague', 'Пригласите коллегу'), sub: P('You get a link to send them. It works once, for 7 days.', 'Вы получите ссылку, которую нужно им отправить. Она действует 7 дней и один раз.'),
+        body: input('i_name', P('Name', 'Имя'), '') + input('i_email', P('Email', 'E-mail'), '', 'email') + select('i_role', P('Role', 'Роль'), roleList(), 'coordinator') + `<p class="small" style="margin:-8px 0 24px">${esc(P('A coordinator runs the deals. A lawyer reads and reviews documents and writes messages. An admin also invites people.', 'Координатор ведёт сделки. Юрист читает и проверяет документы и пишет сообщения. Администратор ещё и приглашает людей.'))}</p>`,
+        final: P('Create link', 'Создать ссылку'), run: sendInvite }];
+    },
+    join: () => {
+      if (!LIVE.on || account || !invite) return null;
+      return [{ h: P(`Join ${n(invite.company_name)}`, `Вход в команду «${n(invite.company_name)}»`), sub: P(`${invite.name}, ${roleName(invite.member_role).toLowerCase()}. You sign in as ${invite.email}.`, `${invite.name}, ${roleName(invite.member_role).toLowerCase()}. Вход по адресу ${invite.email}.`), noBack: true,
+        body: passInput(P('Choose a password, at least 8 characters', 'Придумайте пароль, не короче 8 символов'), 'new-password', invite.email),
+        final: P('Join', 'Войти'), run: joinTeam }];
     },
     spec: id => {
       const d = DL(), sp = d && d.specs.find(x => x.id === id);
@@ -662,7 +734,7 @@
       return [{ h: P(`Approve specification No. ${sp.number}?`, `Согласовать спецификацию №${sp.number}?`),
         body: kv([[P('Goods', 'Товары'), sp.items.map(it => `${n(it.name)}, ${num(it.qty)} ${n(it.unit)} ${P('at', 'по')} ${money(it.price, d.deal.currency)}`).join('; ')], [P('Total', 'Сумма'), money(DEAL.specTotal(sp), d.deal.currency)], [P('Delivery by', 'Поставка до'), date(sp.delivery_date)]]),
         below: docLink('spec', sp.id, P('Read the specification', 'Прочитать спецификацию')),
-        final: P('Approve specification', 'Согласовать'), run: () => deal((s, role) => DEAL.approveSpec(s, role, sp.id, nowIso()), P('Specification approved', 'Спецификация согласована')) }];
+        final: P('Approve specification', 'Согласовать'), run: () => run('approveSpec', { spec_id: sp.id }, P('Specification approved', 'Спецификация согласована')) }];
     },
     pay: id => {
       const d = DL(), p = d && d.payments.find(x => x.id === id);
@@ -673,13 +745,13 @@
           input('ref_' + p.id, P('Payment reference from your bank', 'Референс платежа из вашего банка'), '') +
           `<p class="small" style="margin:-8px 0 24px">${esc(P('Your bank shows the SWIFT or payment order reference after the transfer.', 'Банк показывает референс SWIFT или платёжного поручения после перевода.'))}</p>`,
         below: inv ? docLink('inv', inv.id, P('Open the invoice', 'Открыть счёт')) : '',
-        final: P('Mark as paid', 'Отметить оплату'), run: () => { const ref = val('ref_' + p.id, ''); return submitting([mine('ref_' + p.id)], () => deal((s, role) => DEAL.markPaymentSent(s, role, p.id, { bank_reference: ref }, nowIso()), P('Payment marked. The supplier sees it now.', 'Оплата отмечена. Поставщик увидит её у себя.'))); } }];
+        final: P('Mark as paid', 'Отметить оплату'), run: () => { const ref = val('ref_' + p.id, ''); return submitting([mine('ref_' + p.id)], () => run('markPaymentSent', { payment_id: p.id, bank_reference: ref }, P('Payment marked. The supplier sees it now.', 'Оплата отмечена. Поставщик увидит её у себя.'))); } }];
     },
     confirm: id => {
       const d = DL(), p = d && d.payments.find(x => x.id === id);
       if (!p || p.status !== 'PAID_UNCONFIRMED') return null;
       return [{ h: P(`Did ${money(p.amount, p.currency)} arrive?`, `Пришли ${money(p.amount, p.currency)}?`), body: kv([[P('Payment', 'Платёж'), p.ref], [P('For', 'Назначение'), P(p.purpose_en, UI.clean(p.purpose_ru))], [P('Buyer reference', 'Референс покупателя'), p.bank_reference || '']]),
-        final: P('Confirm payment', 'Подтвердить поступление'), run: () => deal((s, role) => DEAL.confirmPayment(s, role, p.id, nowIso()), P('Payment confirmed and matched to the invoice', 'Поступление подтверждено и сверено со счётом')) }];
+        final: P('Confirm payment', 'Подтвердить поступление'), run: () => run('confirmPayment', { payment_id: p.id }, P('Payment confirmed and matched to the invoice', 'Поступление подтверждено и сверено со счётом')) }];
     },
     bank: () => {
       const c = me(); if (!c || (W.bank_links || {})[acting]) return null;
@@ -690,7 +762,7 @@
           `<p class="small" style="margin:-8px 0 20px">${esc(P('It must match the account in the contract.', 'Он должен совпадать со счётом в договоре.'))}</p>` +
           more(P('How this works with a real account', 'Как это работает с настоящим счётом'), P(`<p>In ${esc(B.short)} online banking, open Business API, choose Connect, allow Statements and pass the client_id and client_secret to TWH. The client hands over the keys at its own responsibility. The bank allows it and nothing else needs signing.</p>`,
             `<p>В интернет-банкинге ${esc(B.short)} откройте Business API, нажмите «Подключить», дайте право «Выписки» и передайте client_id и client_secret в TWH. Ключи передаются под ответственность клиента: банк это разрешает, отдельно оформлять ничего не нужно.</p>`)),
-        final: P('Connect bank', 'Подключить'), run: () => { const args = { bank: val('bk_bank', 'alatau'), iban: val('bk_iban', c.iban || ''), mode: val('bk_mode', 'sandbox') }; return submitting([mine('bk_')], () => run(w => MARKET.connectBank(w, acting, args, nowIso()), P('Bank connected. Payments are now matched from the statement.', 'Выписка подключена. Поступления будут сверяться автоматически.'))); } }];
+        final: P('Connect bank', 'Подключить'), run: () => { const args = { bank: val('bk_bank', 'alatau'), iban: val('bk_iban', c.iban || ''), mode: val('bk_mode', 'sandbox') }; return submitting([mine('bk_')], () => run('connectBank', args, P('Bank connected. Payments are now matched from the statement.', 'Выписка подключена. Поступления будут сверяться автоматически.'))); } }];
     },
     sync: () => {
       const link = (W.bank_links || {})[acting]; if (!link || !DL()) return null;
@@ -713,14 +785,14 @@
         final: P('Issue invoice, packing list and CMR', 'Выписать инвойс, упаковочный лист и CMR'), run: () => {
           const v = val('veh_' + sp.id, ''), tr = val('trl_' + sp.id, '');
           const packing = sp.items.map((it, i) => ({ boxes: val(`pk_${sp.id}_${i}_boxes`, ''), net: val(`pk_${sp.id}_${i}_net`, ''), gross: val(`pk_${sp.id}_${i}_gross`, ''), m3: val(`pk_${sp.id}_${i}_m3`, '') }));
-          return submitting([mine('veh_' + sp.id), mine('trl_' + sp.id), mine('pk_' + sp.id)], () => deal((s, role) => DEAL.issueCMR(s, role, sp.id, { vehicle: v, trailer: tr, packing }, nowIso()), P('Invoice, packing list and CMR issued, the goods are on the way', 'Инвойс, упаковочный лист и CMR выписаны, груз в пути'))); } }];
+          return submitting([mine('veh_' + sp.id), mine('trl_' + sp.id), mine('pk_' + sp.id)], () => run('issueCMR', { spec_id: sp.id, vehicle: v, trailer: tr, packing }, P('Invoice, packing list and CMR issued, the goods are on the way', 'Инвойс, упаковочный лист и CMR выписаны, груз в пути'))); } }];
     },
     deliver: id => {
       const d = DL(), c = d && d.cmrs.find(x => x.id === id);
       if (!c || c.status !== 'ISSUED') return null;
       return [{ h: P('Did the goods arrive?', 'Груз пришёл?'), body: kv([['CMR', c.number], [P('Truck', 'Машина'), c.vehicle], [P('Goods', 'Товары'), c.goods.map(g => `${n(g.name)}, ${num(g.qty)} ${n(g.unit)}`).join('; ')], [P('Place', 'Место'), n(c.place_delivery)]]),
         below: docLink('cmr', c.id, P('Open the CMR', 'Открыть CMR')),
-        final: P('Confirm delivery', 'Подтвердить получение'), run: () => deal((s, role) => DEAL.confirmDelivery(s, role, c.id, nowIso()), P('Delivery confirmed', 'Получение подтверждено')) }];
+        final: P('Confirm delivery', 'Подтвердить получение'), run: () => run('confirmDelivery', { cmr_id: c.id }, P('Delivery confirmed', 'Получение подтверждено')) }];
     },
     product: () => {
       const c = me(); if (!c || c.role !== 'supplier') return null;
@@ -730,7 +802,7 @@
           input('p_shelf', P('Shelf life, months', 'Срок годности, мес.'), '6', 'number'),
         final: P('Publish product', 'Опубликовать'), run: () => {
           const p = { name: val('p_name', ''), hs: val('p_hs', '1905.31'), price: val('p_price', '1.75'), unit: val('p_unit', 'кг'), moq: val('p_moq', '1000'), shelf_life_months: val('p_shelf', '6') };
-          return submitting([mine('p_')], () => run(w => MARKET.addProduct(w, acting, p, nowIso()), P('Product published in the catalog', 'Товар опубликован в каталоге'))); } }];
+          return submitting([mine('p_')], () => run('addProduct', p, P('Product published in the catalog', 'Товар опубликован в каталоге'))); } }];
     },
     reg: () => {
       if (LIVE.on) return null;      // live: companies come with their accounts
@@ -742,7 +814,7 @@
     /* live mode, signed out: email and password on one screen, or a demo company in one click */
     signin: () => {
       if (!LIVE.on || account) return null;
-      const demos = demoList.map(a => { const nm = demoLabel(a).replace(/, [^,]*$/, '');
+      const demos = demoList.map(a => { const nm = demoLabel(a).split(', ')[0];
         return `<li><button type="button" data-demo="${esc(a.id)}"><span class="lead av av-${a.role === 'supplier' ? 'sup' : 'buy'}" aria-hidden="true">${esc(initials(nm))}</span><span class="t1" style="display:block">${esc(demoLabel(a))}</span>${icon('chev', 'chev')}</button></li>`; }).join('');
       return [{ h: P('Sign in to the deal room', 'Вход в комнату сделки'), sub: P('Each browser tab can be signed in as a different company.', 'В каждой вкладке можно войти от имени другой компании.'), noBack: true,
         body: authInput('a_email', P('Email', 'E-mail'), '', 'email', 'username') + passInput(P('Password', 'Пароль'), 'current-password'),
@@ -820,12 +892,86 @@
     return filled;
   }
 
+  /* ---------- people of the company ---------- */
+  const roleName = k => ({ admin: P('Admin', 'Администратор'), coordinator: P('Coordinator', 'Координатор'), lawyer: P('Lawyer', 'Юрист') })[k] || '';
+  const roleList = () => ['coordinator', 'lawyer', 'admin'].map(k => [k, roleName(k)]);
+  let lastInvite = null;                 // the link is shown once and kept only in memory
+  async function loadTeam(){
+    if (!LIVE.on || !account) return;
+    const wh = account, r = await API.team();
+    if (account !== wh || !r.ok) return;
+    team = r.body.members || [];
+    if (ui.screen === 'item' && ui.sec === 'companies') render(0, false, 'soft');
+  }
+  async function sendInvite(){
+    const r = await API.invite({ name: val('i_name', ''), email: val('i_email', ''), member_role: val('i_role', 'coordinator') });
+    if (!r.ok) { UI.toast(apiError(r), true); return; }
+    lastInvite = { name: r.body.member.name, link: location.origin + location.pathname + '#invite=' + r.body.token };
+    for (const k of Object.keys(drafts)) if (k.startsWith(mine('i_'))) delete drafts[k];
+    ui = { screen: 'item', sec: 'companies', item: acting };
+    render(1); loadTeam();
+  }
+  async function joinTeam(){
+    const el = $('stage').querySelector('.pane:not(.leaving) #a_pass'), pass = el ? el.value : secret.pass;
+    if (pass.length < 8) { UI.toast(apiError({ status: 400, body: { error: 'weak_password' } }), true); return; }
+    const r = await API.join(invite.token, pass);
+    if (!r.ok) { UI.toast(apiError(r), true); return; }
+    secret.pass = ''; invite = null;
+    ui = { screen: 'home' };
+    await enter(r.body.account);
+  }
+  function teamPanel(){
+    if (!LIVE.on || !account) return '';
+    if (!team) { loadTeam(); return ''; }
+    const boss = memberRole() === 'admin' && !account.is_demo;
+    return panel(P('People', 'Люди'), `<ul class="rows">${team.map(m => `<li><div class="main"><div class="t1">${esc(n(m.name) || m.email)}${m.you ? esc(P(', you', ', вы')) : ''}</div><div class="t2 mrole">${pill(roleName(m.member_role), 'off')}<span class="t2t">${esc(m.email)}${m.joined ? '' : esc(P(', has not joined yet', ', ещё не вошёл'))}</span></div></div>${boss && !m.you ? `<div class="end"><button type="button" class="textlink" data-rmmember="${esc(m.id)}">${esc(P('Remove', 'Убрать'))}</button></div>` : ''}</li>`).join('')}</ul>` +
+      (lastInvite ? `<div class="note"><p style="margin:0 0 8px">${esc(P(`Send this link to ${lastInvite.name}. It is shown only now.`, `Отправьте эту ссылку: ${lastInvite.name}. Она показывается только сейчас.`))}</p><input class="input" readonly id="inviteLink" value="${esc(lastInvite.link)}" aria-label="${esc(P('Invite link', 'Ссылка-приглашение'))}"><div class="acts" style="margin:12px 0 0"><button type="button" class="btn btn-secondary" data-copyinvite="1">${esc(P('Copy link', 'Скопировать'))}</button></div></div>` : '') +
+      (boss ? `<div class="acts" style="margin:16px 0"><button type="button" class="btn btn-secondary" data-start="invite">${esc(P('Invite a colleague', 'Пригласить коллегу'))}</button></div>` : ''));
+  }
+  /* ---------- legal review, on the contract and specification pages ---------- */
+  function reviewPanel(kind, id){
+    const doc = TEAM.docOf(W, kind, id), r = doc && TEAM.reviewOf(W, acting, kind, id);
+    const ask = doc && doc.open && can('requestReview') && myRole();
+    if (!r && !ask) return '';
+    const st = r && { REQUESTED: [P('Waiting for the lawyer', 'Ждёт юриста'), 'wait'], APPROVED: [P('Lawyer approved', 'Юрист согласовал'), 'ok'], CHANGES: [P('Changes requested', 'Нужны правки'), 'act'] }[r.status];
+    const again = !r || r.status === 'CHANGES';
+    return panel(P('Legal review', 'Проверка юристом'), (r ? pairs([[P('Status', 'Статус'), pill(st[0], st[1]), true], [P('Asked by', 'Запросил'), n(r.requested_by.name)], [P('Lawyer', 'Юрист'), r.decided_by ? n(r.decided_by.name) : ''], [P('Comment', 'Комментарий'), r.note]]) : `<p class="small" style="margin:0 0 12px">${esc(P('Optional. Only your company sees it.', 'По желанию. Видит только ваша компания.'))}</p>`) +
+      (ask ? `<div class="acts" style="margin:0 0 16px">${again ? `<button type="button" class="btn btn-secondary" data-start="askreview" data-arg="${esc(kind + ':' + (id || ''))}">${esc(r ? P('Send again', 'Отправить ещё раз') : P('Send to lawyer', 'Отправить юристу'))}</button>` : ''}${r && r.status !== 'APPROVED' ? `<button type="button" class="textlink" data-unreview="${esc(r.id)}">${esc(P('Cancel the review', 'Снять запрос'))}</button>` : ''}</div>` : ''));
+  }
+  /* ---------- messages: the other side of the deal, and your own team ---------- */
+  const lastN = ch => { const l = W ? TEAM.messages(W, acting, ch) : []; return l.length ? l[l.length - 1].n : 0; };
+  const unread = ch => W && me() ? TEAM.messages(W, acting, ch).filter(m => m.n > (seen[acting + '|' + ch] || 0) && !(m.company_id === acting && (ch === 'deal' || m.by.id === ctx().user.id))).length : 0;
+  const markSeen = () => ['deal', 'team'].forEach(ch => { seen[acting + '|' + ch] = lastN(ch); });
+  function msgText(m){
+    if (!m.step || ru()) return UI.clean(m.text);
+    const k = WAIT_FOR[m.step.kind] ? m.step.kind : 'other';
+    return `Reminder: we are waiting for you ${WAIT_FOR[k][0]}.`;
+  }
+  function threadHtml(ch){
+    const l = TEAM.messages(W, acting, ch);
+    if (!l.length) return `<p class="empty">${esc(ch === 'deal' ? P('No messages yet. Both sides of the deal see this thread.', 'Сообщений пока нет. Эту переписку видят обе стороны сделки.') : P('No notes yet. Only your company sees them.', 'Заметок пока нет. Их видит только ваша компания.'))}</p>`;
+    return `<ul class="msgs">${l.slice(-200).map(m => `<li class="${m.company_id === acting && (ch === 'deal' || m.by.id === ctx().user.id) ? 'own' : ''}${m.step ? ' nudge' : ''}"><span class="mh">${esc([n(m.by.name), ch === 'deal' ? short(m.company_id) : ''].filter(Boolean).join(', '))} <time>${esc(when(m.at))}</time></span><span class="mt">${esc(msgText(m))}</span></li>`).join('')}</ul>`;
+  }
+  const composer = (ch, label) => `<div class="composer">${area('m_' + ch, label, '')}<button type="button" class="btn" data-post="${ch}">${esc(P('Send', 'Отправить'))}</button></div>`;
+  function messagesList(){
+    const role = myRole();
+    return secHead(secTitle('messages')) +
+      panel(role ? P('With ', 'Переписка: ') + short(TEAM.partnerOf(W, acting)) : P('The other side', 'Вторая сторона'), role ? `<div data-thread="deal">${threadHtml('deal')}</div>` + composer('deal', P('Message to the other side', 'Сообщение второй стороне')) : empty(P('Opens when there is a deal.', 'Откроется, когда появится сделка.'))) +
+      panel(P('Your team only', 'Только ваша команда'), `<div data-thread="team">${threadHtml('team')}</div>` + composer('team', P('Note for your colleagues', 'Заметка для коллег')));
+  }
+  function post(ch){
+    const t = val('m_' + ch, '');
+    if (!submitting([mine('m_' + ch)], () => run('postMessage', { channel: ch, text: t }))) return;
+    render(0);
+    const el = $('stage').querySelector('.pane:not(.leaving) #m_' + ch); if (el) el.focus();
+  }
+
   /* ---------- flow actions ---------- */
   function createRfq(){
     const compliance = MARKET.COMPLIANCE.filter(c => val('comp:' + c.id, ['eaeu_decl', 'shelf_75'].includes(c.id))).map(c => c.id);
     const args = { lines: basket, route: val('r_route', 'UZ'), delivery_place: val('r_place', 'г. Ташкент, ул. Амира Темура 15, склад Покупателя'), incoterms: val('r_inc', 'DAP'),
       currency: val('r_cur', 'USD'), payment_preset: val('r_pay', '30_70'), delivery_date: val('r_del', plusDays(30)), offer_deadline: val('r_dead', plusDays(3)), compliance };
-    const ok = submitting([mine('r_'), mine('comp:')], () => run(w => MARKET.createRFQ(w, acting, args, nowIso()), P('Suppliers matched. Choose who gets the request.', 'Поставщики подобраны. Выберите, кому отправить запрос.')));
+    const ok = submitting([mine('r_'), mine('comp:')], () => run('createRFQ', args, P('Suppliers matched. Choose who gets the request.', 'Поставщики подобраны. Выберите, кому отправить запрос.')));
     if (!ok) return false;
     basket = [];
     return { flow: 'send', arg: W.rfqs[W.rfqs.length - 1].id };
@@ -834,7 +980,7 @@
     const rfq = W.rfqs.find(x => x.id === id);
     const defaults = rfq.matches.filter(m => m.complete).slice(0, 3).map(m => m.supplier_id);
     const ids = rfq.matches.filter(m => m.complete && val('pick:' + m.supplier_id, defaults.includes(m.supplier_id))).map(m => m.supplier_id);
-    return submitting([mine('pick:')], () => run(w => MARKET.sendRFQ(w, acting, id, ids, nowIso()), P('Request sent to the chosen suppliers', 'Запрос отправлен выбранным поставщикам')));
+    return submitting([mine('pick:')], () => run('sendRFQ', { rfq_id: id, supplier_ids: ids }, P('Request sent to the chosen suppliers', 'Запрос отправлен выбранным поставщикам')));
   }
   function chosenOffer(rfqId){
     const cmp = MARKET.compareOffers(W, rfqId || ui.arg).filter(x => x.offer.status === 'SUBMITTED');
@@ -843,7 +989,7 @@
   }
   function acceptOffer(){
     const id = chosenOffer();
-    return submitting([mine('offer')], () => run(w => MARKET.acceptOffer(w, acting, id, nowIso()), P('Deal created. The contract was built from the request and the offer.', 'Сделка создана: договор собран из запроса и предложения.')));
+    return submitting([mine('offer')], () => run('acceptOffer', { offer_id: id }, P('Deal created. The contract was built from the request and the offer.', 'Сделка создана: договор собран из запроса и предложения.')));
   }
   function sendOffer(rfq){
     const m = rfq.matches.find(x => x.supplier_id === acting);
@@ -852,7 +998,7 @@
       prices: rfq.lines.map((_, k) => { const def = W.catalog.find(p => p.id === (m && m.product_ids[k])); return Number(val('o_p' + k, def ? String(def.price) : '')); }),
       lead_time_days: val('o_lead', String(me().lead_time_days)), valid_until: val('o_valid', plusDays(7)), note: val('o_note', '')
     };
-    return submitting([mine('o_')], () => run(w => MARKET.submitOffer(w, acting, rfq.id, args, nowIso()), P('Offer sent to the buyer', 'Предложение отправлено покупателю')));
+    return submitting([mine('o_')], () => run('submitOffer', Object.assign({ rfq_id: rfq.id }, args), P('Offer sent to the buyer', 'Предложение отправлено покупателю')));
   }
   function regParams(){
     const sup = val('g_role', 'buyer') === 'supplier';
@@ -868,17 +1014,20 @@
   }
   function register(){
     const p = regParams();
-    const ok = submitting(['g_', 'cert:', 'exp:'], () => run(w => MARKET.registerCompany(w, p, nowIso())));
+    // only without a server: with one, a company is registered by creating an account
+    const ok = submitting(['g_', 'cert:', 'exp:'], () => {
+      try { W = MARKET.registerCompany(W, p, nowIso()); save(); return true; }
+      catch(e){ if (e instanceof DEAL.DealError) { UI.toast(UI.tr(e.message), true); return false; } throw e; }
+    });
     if (ok) { acting = W.companies[W.companies.length - 1].id; UI.toast(P('Company registered. You now act as it.', 'Компания зарегистрирована. Вы действуете от её имени.')); }
     return ok;
   }
   function bankSync(){
-    const link = (W.bank_links || {})[acting], now = nowIso();
+    const now = nowIso();
     const last = ((W.bank_statements || {})[acting] || {}).fetched_at, wait = BANK.syncWait(last, now);
     if (wait) { UI.toast(P(`The bank allows one statement a minute. Try again in ${wait} s.`, `Банк просит запрашивать выписку не чаще раза в минуту. Повторите через ${wait} с.`), true); return false; }
     const before = DL().payments.filter(p => p.status === 'RECONCILED').length;
-    const stmt = BANK.sandboxStatement(DL(), { supplier: MARKET.company(W, DL().parties.supplier_id), buyer: MARKET.company(W, DL().parties.buyer_id) }, link, now);
-    if (!run(w => MARKET.bankSync(w, acting, stmt, now))) return false;
+    if (!run('bankSync', {})) return false;
     const got = DL().payments.filter(p => p.status === 'RECONCILED').length - before;
     return { screen: 'result', result: { kind: 'sync', got } };
   }
@@ -921,18 +1070,19 @@
       SPEC_UPDATED: `${ref} changed`, SPEC_APPROVED: `${ref} approved`, SPEC_AGREED: `${ref} agreed, payment schedule ready`, INVOICE_ISSUED: `Invoice ${ref} issued`,
       PAYMENT_INITIATED: `Payment ${ref} sent`, PAYMENT_CONFIRMED: `Payment ${ref} confirmed by the supplier`, PAYMENT_CONFIRMED_BY_BANK: `Payment ${ref} found in the bank statement`,
       PAYMENT_RECONCILED: `Payment ${ref} matched to its invoice`, CMR_ISSUED: `${ref} issued, goods on the way`, DELIVERY_CONFIRMED: `Goods received under ${ref}`,
-      ESCROW_RELEASED: `Escrow ${ref} released to the supplier`, SPEC_FULFILLED: `${ref} completed`
+      ESCROW_RELEASED: `Escrow ${ref} released to the supplier`, SPEC_FULFILLED: `${ref} completed`,
+      REVIEW_REQUESTED: `${ref} sent to your lawyer`, REVIEW_APPROVED: `Your lawyer approved ${ref}`, REVIEW_CHANGES: `Your lawyer asked for changes in ${ref}`, REVIEW_CANCELLED: `Legal review of ${ref} cancelled`
     };
     return T[e.type] || UI.clean(e.text);
   }
   /* ---------- sections: a list first, one item second ----------
      Places: home, a section (#requests) or one item in it (#requests/RFQ-2026-0001).
      The header menu opens sections; rows open items; the top Back goes up one level. */
-  const SECS = ['home', 'requests', 'contract', 'payments', 'delivery', 'catalog', 'companies', 'timeline'];
+  const SECS = ['home', 'requests', 'contract', 'payments', 'delivery', 'messages', 'catalog', 'companies', 'timeline'];
   const MENU = SECS.filter(x => x !== 'timeline');
-  const SEC_IC = { home: 'home', requests: 'request', contract: 'contract', payments: 'payment', delivery: 'truck', catalog: 'catalog', companies: 'company', timeline: 'timeline' };
+  const SEC_IC = { home: 'home', requests: 'request', contract: 'contract', payments: 'payment', delivery: 'truck', messages: 'chat', catalog: 'catalog', companies: 'company', timeline: 'timeline' };
   const secTitle = x => ({ home: P('Home', 'Главная'), requests: P('Requests', 'Запросы'), contract: P('Contract', 'Договор'), payments: P('Payments', 'Оплата'),
-    delivery: P('Delivery', 'Доставка'), catalog: P('Catalog', 'Каталог'), timeline: P('Timeline', 'Хронология'), companies: P('Companies', 'Компании') })[x];
+    delivery: P('Delivery', 'Доставка'), messages: P('Messages', 'Сообщения'), catalog: P('Catalog', 'Каталог'), timeline: P('Timeline', 'Хронология'), companies: P('Companies', 'Компании') })[x];
   const myRfqs = () => (!W || !me()) ? [] : W.rfqs.filter(r => r.buyer_id === acting || r.recipients.some(x => x.supplier_id === acting));
   const myOffers = () => (!W || !me()) ? [] : W.offers.filter(o => o.supplier_id === acting || (W.rfqs.find(r => r.id === o.rfq_id) || {}).buyer_id === acting);
   /* a section with nothing in it for this company yet shows lighter in the menu, and still opens */
@@ -988,6 +1138,7 @@
     weight: '<circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.905 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.925-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     bank: '<path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z"/>',
+    chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     home: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     timeline: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',
     catalog: '<path d="M2 7l4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4M2 7h20M22 7v3a2 2 0 0 1-2 2 2.7 2.7 0 0 1-2-1 2.7 2.7 0 0 1-2 1 2.7 2.7 0 0 1-2-1 2.7 2.7 0 0 1-2 1 2.7 2.7 0 0 1-2-1 2.7 2.7 0 0 1-2 1 2.7 2.7 0 0 1-2-1 2.7 2.7 0 0 1-2 1 2 2 0 0 1-2-2V7"/>',
@@ -1061,15 +1212,15 @@
     OFFER_SUBMITTED: 'offer', OFFER_REJECTED: 'x', OFFER_ACCEPTED: 'check', BANK_CONNECTED: 'bank', BANK_DISCONNECTED: 'bank', BANK_STATEMENT: 'bank', DEAL_CREATED: 'contract',
     CONTRACT_UPDATED: 'contract', CONTRACT_APPROVED: 'pen', CONTRACT_AGREED: 'check', CONTRACT_REGISTERED: 'bank', SPEC_CREATED: 'spec', SPEC_FROM_OFFER: 'spec', SPEC_UPDATED: 'spec', SPEC_APPROVED: 'pen',
     SPEC_AGREED: 'check', INVOICE_ISSUED: 'invoice', PAYMENT_INITIATED: 'payment', PAYMENT_CONFIRMED: 'check', PAYMENT_CONFIRMED_BY_BANK: 'bank', PAYMENT_RECONCILED: 'check',
-    CMR_ISSUED: 'truck', DELIVERY_CONFIRMED: 'check', ESCROW_RELEASED: 'money', SPEC_FULFILLED: 'check' };
+    CMR_ISSUED: 'truck', DELIVERY_CONFIRMED: 'check', ESCROW_RELEASED: 'money', SPEC_FULFILLED: 'check', REVIEW_REQUESTED: 'pen', REVIEW_APPROVED: 'check', REVIEW_CHANGES: 'pen', REVIEW_CANCELLED: 'x' };
   const eventRows = list => `<ul class="rows events">${list.map(e => { const who = n(MARKET.actorName(W, e.actor)), k = EV_IC[e.type] || 'clock';
-    return `<li><span class="lead sm${k === 'check' ? ' t-ok' : k === 'x' ? ' t-off' : ''}" aria-hidden="true">${icon(k)}</span><div class="main"><div class="t1 light">${esc(eventText(e))}</div><div class="t2">${esc(when(e.at) + (who ? ', ' + who : ''))}</div></div></li>`; }).join('')}</ul>`;
+    return `<li><span class="lead sm${k === 'check' ? ' t-ok' : k === 'x' ? ' t-off' : ''}" aria-hidden="true">${icon(k)}</span><div class="main"><div class="t1 light">${esc(eventText(e))}</div><div class="t2">${esc(when(e.at) + (who ? ', ' + who : '') + (e.by ? ', ' + n(e.by) : ''))}</div></div></li>`; }).join('')}</ul>`;
 
   /* ---------- Requests ---------- */
   function rfqStatusFor(r){
     const rec = r.recipients.find(x => x.supplier_id === acting);
     if (rec && r.status === 'SENT') return { SENT: P('Waiting for your reply', 'Ждёт вашего ответа'), OFFERED: P('You sent an offer', 'Вы отправили предложение'), DECLINED: P('You declined', 'Вы отказались') }[rec.status] || UI.status('rfq', r.status);
-    if (rec && r.status === 'ACCEPTED' && DL() && DL().parties.supplier_id !== acting) return P('Went to another supplier', 'Ушёл другому поставщику');
+    if (rec && r.status === 'ACCEPTED' && (W.deal_busy || (DL() && DL().parties.supplier_id !== acting))) return P('Went to another supplier', 'Ушёл другому поставщику');
     return UI.status('rfq', r.status);
   }
   const someNames = ids => { const names = ids.map(short); return names.length <= 2 ? names.join(P(' and ', ' и ')) : P(`${names[0]} and ${names.length - 1} more`, `${names[0]} и ещё ${names.length - 1}`); };
@@ -1077,7 +1228,7 @@
   function requestsList(){
     const c = me(), buyer = !!(c && c.role === 'buyer');
     const open = W.rfqs.some(r => r.buyer_id === acting && ['DRAFT', 'SENT'].includes(r.status));
-    const newBtn = buyer && !open && !DL() ? `<button type="button" class="btn btn-secondary" data-start="rfq">${esc(P('New request', 'Новый запрос'))}</button>` : '';
+    const newBtn = buyer && !open && !DL() && !W.deal_busy ? `<button type="button" class="btn btn-secondary" data-start="rfq">${esc(P('New request', 'Новый запрос'))}</button>` : '';
     const rfqs = myRfqs().slice().reverse(), offers = myOffers().slice().reverse();
     const rows = rfqs.map(r => { const rec = r.recipients.find(x => x.supplier_id === acting);
       return { href: 'requests/' + r.ref, ic: 'request', t1: r.ref, st: rfqStatusFor(r), tone: toneOf(rec && r.status === 'SENT' ? rec.status : r.status), t2: counterpart(r), e1: qtyText(r.lines), e2: date(r.created_at) }; });
@@ -1187,6 +1338,7 @@
           [P('Buyer', 'Покупатель'), cname(d.parties.buyer_id)],
           ['#', P('Approvals', 'Согласование')],
         ].concat(approvals(d.contract.approvals, d.contract.version))) +
+        reviewPanel('contract', '') +
         (src.length ? `<details class="more pmore"><summary>${icon('info')}<span>${esc(P('Where the data came from', 'Откуда взялись данные'))}</span>${icon('chev', 'chev')}</summary>${kv(src)}</details>` : '') +
         (d.specs.length ? panel(P('Specifications', 'Спецификации'), openRows(d.specs.map(sp => ({ href: 'contract/' + specKey(sp), ic: 'spec', t1: P('Specification No. ', 'Спецификация №') + sp.number, st: UI.status('spec', sp.status), tone: toneOf(sp.status), e1: money(DEAL.specTotal(sp), cur) })))) : '');
     }
@@ -1210,6 +1362,7 @@
         [P('Must have', 'Обязательно'), iconLines(specTerms(sp), 'shield'), true],
         ['#', P('Approvals', 'Согласование')]
       ].concat(approvals(sp.approvals, sp.version))) +
+      reviewPanel('spec', sp.id) +
       (pays.length ? panel(P('Payments', 'Платежи'), openRows(pays.map(payRow))) : '') +
       (cmr ? panel(P('Delivery', 'Доставка'), openRows([cmrRow(cmr)])) : '');
   }
@@ -1404,12 +1557,12 @@
           sup && [P('Exports to', 'Экспортирует в'), (x.export_to || []).map(k => RULES.routes[k] ? P(RULES.routes[k].name_en, RULES.routes[k].name_ru) : k).join(', ') || P('None listed', 'Не указано')]
         ]) +
         (prods.length ? panel(P('Products', 'Товары'), openRows(prods.map(p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: productLine(p), e1: `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}` })))) : '') +
-        (x.id === acting ? templatesPanel() : '');
+        (x.id === acting ? teamPanel() + templatesPanel() : '');
     }
     const p = W.catalog.find(y => y.sku === key);
     if (!p) return null;
     const c = me();
-    const canAsk = c && c.role === 'buyer' && !DL() && !W.rfqs.some(r => r.buyer_id === acting && ['DRAFT', 'SENT'].includes(r.status));
+    const canAsk = c && c.role === 'buyer' && !DL() && !W.deal_busy && !W.rfqs.some(r => r.buyer_id === acting && ['DRAFT', 'SENT'].includes(r.status));
     return itemHead(n(p.name), `${short(p.supplier_id)}, ${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}.`, canAsk ? `<button type="button" class="btn" data-start="rfq" data-add="${esc(p.id)}">${esc(P('Request this product', 'Запросить этот товар'))}</button>` : '', tile(prodIc(p))) +
       pairs([
         ['#', P('Product', 'Товар')],
@@ -1426,7 +1579,7 @@
         ['SKU', p.sku]
       ]);
   }
-  const LISTS = { requests: requestsList, contract: contractList, payments: paymentsList, delivery: deliveryList, catalog: catalogList, timeline: timelineList, companies: companiesList };
+  const LISTS = { requests: requestsList, contract: contractList, payments: paymentsList, delivery: deliveryList, messages: messagesList, catalog: catalogList, timeline: timelineList, companies: companiesList };
   const ITEMS = { requests: requestItem, contract: contractItem, payments: paymentsItem, delivery: deliveryItem, catalog: catalogItem, companies: companiesItem };
   function bankBlock(){
     const d = DL(), link = (W.bank_links || {})[acting], role = myRole();
@@ -1465,7 +1618,7 @@
       ${primary ? `<div class="actions">${primary}</div>` : ''}
       ${s.below ? `<div class="below">${s.below}</div>` : ''}${s.extra || ''}`;
   }
-  const authFlow = () => ui.screen === 'flow' && (ui.flow === 'signin' || ui.flow === 'signup');
+  const authFlow = () => ui.screen === 'flow' && (['signin', 'signup', 'join'].includes(ui.flow));
   const signedIn = () => LIVE.ready && !!W && (!LIVE.on || !!account);
   /* the section menu in the header: plain links, the current one underlined */
   function headerNav(){
@@ -1474,7 +1627,7 @@
     let html = '';
     if (on) {
       const here = secOf(ui), cur = MENU.includes(here) ? here : 'home';
-      const links = MENU.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${icon(SEC_IC[x], 'mi')}<span>${esc(secTitle(x))}</span></a>`).join('');
+      const links = MENU.map(x => `<a href="${x === 'home' ? '#home' : '#' + x}" data-nav="${x}" class="${[x === cur ? 'on' : '', x !== 'home' && secEmpty(x) ? 'dim' : ''].filter(Boolean).join(' ')}"${x === cur ? ' aria-current="page"' : ''}>${icon(SEC_IC[x], 'mi')}<span>${esc(secTitle(x))}</span>${x === 'messages' && unread('deal') + unread('team') ? `<b class="cnt" aria-label="${esc(P('unread', 'непрочитанных'))}">${unread('deal') + unread('team')}</b>` : ''}</a>`).join('');
       // the button shows only on a phone: the current section, a tap lists them all
       html = `<button type="button" class="hnav-btn" aria-expanded="false" aria-controls="dnavList"><svg class="i-menu" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><svg class="i-x" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>${esc(secTitle(here))}</span></button><div class="hnav-list" id="dnavList">${links}</div>`;
     }
@@ -1525,6 +1678,8 @@
       if (html == null) { ui = { screen: 'sec', sec: ui.sec }; html = LISTS[ui.sec](); }
     } else if ((ui.screen === 'sec' || ui.screen === 'item') && LISTS[ui.sec] && W) { ui = { screen: 'sec', sec: ui.sec }; html = LISTS[ui.sec](); }
     else { ui = { screen: 'home' }; html = homeHtml(); }
+    const reading = ui.screen === 'sec' && ui.sec === 'messages' && W;
+    if (reading) markSeen();
     headerAcct();
     headerNav();
     const col = document.querySelector('main.col');
@@ -1539,11 +1694,23 @@
     $('prog').hidden = !prog;
     if (prog) $('bar').style.width = ((ui.step + 1) / steps.length * 100).toFixed(2) + '%';
     dock(steps);
-    pane.querySelectorAll('[data-reject]').forEach(b => UI.twice(b, UI.t('again'), () => { const id = chosenOffer(); if (run(w => MARKET.rejectOffer(w, acting, id, nowIso()), P('Offer rejected', 'Предложение отклонено'))) finish(-1); }));
-    pane.querySelectorAll('[data-close]').forEach(b => UI.twice(b, UI.t('again'), () => { if (submitting([mine('pick:'), mine('offer')], () => run(w => MARKET.closeRFQ(w, acting, b.dataset.close, nowIso()), P('Request closed', 'Запрос закрыт')))) finish(-1); }));
+    prune(pane);
+    toNewest(pane);
+    pane.querySelectorAll('[data-rmmember]').forEach(b => UI.twice(b, UI.t('again'), async () => { const r = await API.removeMember(b.dataset.rmmember); if (!r.ok) UI.toast(apiError(r), true); loadTeam(); }));
+    pane.querySelectorAll('[data-reject]').forEach(b => UI.twice(b, UI.t('again'), () => { const id = chosenOffer(); if (run('rejectOffer', { offer_id: id }, P('Offer rejected', 'Предложение отклонено'))) finish(-1); }));
+    pane.querySelectorAll('[data-close]').forEach(b => UI.twice(b, UI.t('again'), () => { if (submitting([mine('pick:'), mine('offer')], () => run('closeRFQ', { rfq_id: b.dataset.close }, P('Request closed', 'Запрос закрыт')))) finish(-1); }));
     UI.twice(pane.querySelector('#reset'), P('Click again to reset', 'Нажмите ещё раз'), resetDemo);
     if (focus) UI.focusFirst(pane, focus === 'force');
     save();
+  }
+  /* Buttons this person's role does not have are not shown. The server refuses them anyway. */
+  const FLOW_CMD = { rfq: 'createRFQ', send: 'sendRFQ', compare: 'acceptOffer', offer: 'submitOffer', decline: 'declineRFQ', contract: 'approveContract', contractreg: 'setContractReg', spec: 'approveSpec', pay: 'markPaymentSent',
+    confirm: 'confirmPayment', bank: 'connectBank', sync: 'bankSync', ship: 'issueCMR', deliver: 'confirmDelivery', product: 'addProduct', askreview: 'requestReview', changes: 'cancelReview', review: 'decideReview' };
+  const canStart = flow => !FLOW_CMD[flow] || can(FLOW_CMD[flow]);
+  function prune(pane){
+    if (!signedIn()) return;
+    pane.querySelectorAll('[data-start]').forEach(b => { if (!canStart(b.dataset.start)) b.remove(); });
+    [['[data-close]', 'closeRFQ'], ['[data-reject]', 'rejectOffer'], ['[data-unreview]', 'cancelReview'], ['#bk_disconnect', 'disconnectBank'], ['#reset', 'createRFQ']].forEach(([q, c]) => { if (!can(c)) pane.querySelectorAll(q).forEach(b => b.remove()); });
   }
   function dock(steps){
     const on = !!(ui.screen === 'flow' && steps && steps[ui.step] && steps[ui.step].dock);
@@ -1557,6 +1724,7 @@
   }
   /* a flow remembers where it started (home, a section or an item) and returns there */
   function start(flow, arg){
+    if (signedIn() && !canStart(flow)) return;
     let from;
     if (ui.screen === 'flow' && ui.flow === 'signin') from = { screen: 'flow', flow: 'signin', step: ui.step };
     else if (ui.screen === 'flow' || ui.screen === 'result') from = ui.from || null;
@@ -1612,6 +1780,7 @@
     render(dir, false);
   }
   window.addEventListener('popstate', onHash);
+  window.addEventListener('hashchange', () => { if (LIVE.on && /^#invite=/.test(location.hash)) location.reload(); });
   window.addEventListener('hashchange', onHash);
   /* the place in the address bar wins over the saved one when they differ (a shared or typed link) */
   function placeFromUrl(){
@@ -1637,6 +1806,10 @@
       long_password: ['The password is too long', 'Пароль слишком длинный'],
       name_missing: ['Enter your name', 'Введите имя'],
       not_demo: ['This demo company is gone. Reload the page.', 'Этой демо-компании больше нет. Обновите страницу.'],
+      bad_invite: ['This invite link is used or expired. Ask for a new one.', 'Ссылка уже использована или истекла. Попросите новую.'],
+      not_allowed: ['Your role cannot do this.', 'У вашей роли нет прав на это действие.'],
+      demo_team: ['Demo companies cannot invite people', 'Демо-компании не могут приглашать людей'],
+      team_full: ['The team is full', 'В команде нет свободных мест'],
       busy: ['The server is busy. Try again.', 'Сервер занят, попробуйте ещё раз.']
     };
     if (M[e]) return P(M[e][0], M[e][1]);
@@ -1687,7 +1860,7 @@
     }
     account = acc; acting = acc.company_id;
     W = ws.data; version = ws.version;
-    rescue = null; unsaved = false; dirty = false;
+    rescue = null; unsaved = false; queue = []; team = null; lastInvite = null;
     loadMine();
     if (authFlow()) ui = { screen: 'home' };
     placeFromUrl();
@@ -1697,7 +1870,7 @@
   }
   function signedOut(expired){
     stopPoll(); API.token.del();
-    account = null; W = null; acting = null; version = 0; rescue = null; unsaved = false; dirty = false;
+    account = null; W = null; acting = null; version = 0; rescue = null; unsaved = false; queue = []; team = null; lastInvite = null;
     loadMine();
     ui = { screen: 'flow', flow: 'signin', step: 0 };
     // the next account starts from its own saved place, not from this one's address
@@ -1708,42 +1881,52 @@
   }
   function signOut(){ menu.close(); API.logout(); signedOut(false); }
 
-  /* Saving: the engines already ran here, the server keeps the result if nobody saved first. */
-  let inflight = false, dirty = false, unsaved = false;
+  /* Saving: each command goes to the server in order, and the server's answer is what counts. */
+  let inflight = false, queue = [], unsaved = false;
   async function push(){
-    if (!LIVE.on || !account) return;
-    if (inflight) { dirty = true; return; }
+    if (!LIVE.on || !account || inflight) return;
     inflight = true; unsaved = false;
     try {
-      for (;;) {
-        dirty = false;
-        const who = account;
-        const r = await API.put(version, W);
-        if (account !== who) return;
-        if (r.ok) { version = r.body.version; if (dirty) continue; rescue = null; return; }
-        if (r.status === 409 && r.body.data) { conflict(r.body); return; }
+      while (queue.length) {
+        const wh = account, r = await API.command(queue[0]);
+        if (account !== wh) return;
+        if (r.ok) {
+          queue.shift();
+          if (!queue.length) { rescue = null; W = r.body.data; version = r.body.version; refresh(); }
+          continue;
+        }
         if (r.status === 401) { signedOut(true); return; }
+        if (r.body.data) { refused(r.body); return; }
+        if (r.status === 400) { queue.shift(); UI.toast(apiError(r), true); version = 0; continue; }
         unsaved = true;
         UI.toast(P('Not saved yet, no connection. Trying again.', 'Пока не сохранено, нет связи. Пробуем снова.'), true);
         return;
       }
     } finally { inflight = false; }
   }
-  /* Someone saved first: take theirs, bring back this step with what was typed. */
-  function conflict(b){
-    const r = rescue; rescue = null; dirty = false; unsaved = false;
+  /* The server said no (someone was faster, or the role changed): show the real state and
+     bring back this step with what was typed. */
+  function refused(b){
+    const r = rescue; rescue = null; queue = []; unsaved = false;
     W = b.data; version = b.version;
     if (r) { drafts = Object.assign({}, r.drafts, drafts); if (r.basket && r.basket.length) basket = r.basket; ui = r.ui; }
     render(0);
-    UI.toast(P('The deal changed in another tab at the same time. Here is the latest, what you typed is kept.', 'Сделку одновременно изменили в другой вкладке. Это последняя версия, введённое сохранено.'));
+    UI.toast(b.message ? UI.tr(b.message) : P('Your role cannot do this.', 'У вашей роли нет прав на это действие.'), true);
+  }
+  const toNewest = box => box.querySelectorAll('.msgs').forEach(l => { l.scrollTop = l.scrollHeight; });
+  /* Show new data without taking the field someone is typing in. */
+  function refresh(how){
+    if (!typingNow()) { render(0, false, how || 'soft'); return; }
+    if (ui.screen === 'sec' && ui.sec === 'messages') { $('stage').querySelectorAll('.pane:not(.leaving) [data-thread]').forEach(x => { const h = threadHtml(x.dataset.thread); if (x.dataset.h !== h) { x.dataset.h = h; x.innerHTML = h; toNewest(x); } }); markSeen(); saveSoon(); }
+    headerNav();
   }
   /* Polling every 2 seconds while this tab is visible, quietly, like Relay. */
   let pollT = 0, polling = false;
   function startPoll(){ stopPoll(); pollT = setInterval(poll, 2000); }
   function stopPoll(){ clearInterval(pollT); pollT = 0; }
   async function poll(){
-    if (!LIVE.on || !account || document.hidden || polling || inflight || dirty) return;
-    if (unsaved) { push(); return; }
+    if (!LIVE.on || !account || document.hidden || polling || inflight) return;
+    if (queue.length) { push(); return; }
     polling = true;
     const who = account;
     let r;
@@ -1752,8 +1935,9 @@
     if (r.status === 401) { signedOut(true); return; }
     if (!r.ok) return;
     let moved = false;
+    if (r.body.account && r.body.account.member_role !== account.member_role) { account = r.body.account; moved = true; }
     if (r.body.account && r.body.account.company_id !== acting) { account = r.body.account; acting = account.company_id; ui = { screen: 'home' }; moved = true; }
-    if (r.body.same || inflight || dirty || unsaved || !r.body.data || !(r.body.version > version)) { if (moved) render(0, false, 'fade'); return; }
+    if (r.body.same || inflight || queue.length || !r.body.data || !(r.body.version > version)) { if (moved) render(0, false, 'fade'); return; }
     applyRemote(r.body.version, r.body.data, moved);
   }
   const typingNow = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#stage') && a.matches && a.matches('input,select,textarea')); };
@@ -1764,8 +1948,10 @@
     if (ui.screen === 'flow') {
       if (!flowSteps()) render(-1);
       else if (!typingNow()) render(0, false, 'soft');
-    } else render(0, false, ui.screen === 'home' ? 'fade' : 'soft');
-    if (after && after !== before) UI.toast(news(oldW, W));
+    } else refresh(ui.screen === 'home' ? 'fade' : 'soft');
+    const had = new Set((oldW.messages || []).map(m => m.id)), msg = (W.messages || []).filter(m => !had.has(m.id) && m.by.id !== ctx().user.id).pop();
+    if (msg && !(ui.screen === 'sec' && ui.sec === 'messages')) UI.toast(P(`${n(msg.by.name) || short(msg.company_id)}: `, `${n(msg.by.name) || short(msg.company_id)}: `) + msgText(msg).slice(0, 120));
+    else if (after && after !== before) UI.toast(news(oldW, W));
   }
   /* One soft line about what the other side just did. */
   function news(oldW, nw){
@@ -1797,7 +1983,7 @@
     const r = await API.reset();
     if (r.status === 401) { signedOut(true); return; }
     if (!r.ok) { UI.toast(apiError(r), true); return; }
-    rescue = null; dirty = false; unsaved = false;
+    rescue = null; queue = []; unsaved = false;
     W = r.body.data; version = r.body.version;
     if (r.body.account) { account = r.body.account; acting = account.company_id; }
     basket = []; drafts = {}; ui = { screen: 'home' };
@@ -1822,6 +2008,10 @@
       if (ds.add && !basket.some(l => l.from_product === ds.add)) { const p = W.catalog.find(x => x.id === ds.add); if (p) basket.push({ hs: p.hs, name: p.name, unit: p.unit, qty: Math.max(p.moq || 0, 1000), target_price: '', specification: '', from_product: p.id }); }
       start(ds.start, ds.arg); return;
     }
+    if (ds.nudge) { if (run('nudge', {}, P('Reminder sent. It is in Messages.', 'Напоминание отправлено, оно в сообщениях.'))) render(0); return; }
+    if (ds.post) { post(ds.post); return; }
+    if (ds.unreview) { if (run('cancelReview', { review_id: ds.unreview }, P('Review cancelled', 'Запрос снят'))) { if (ui.screen === 'flow') finish(-1); else render(0); } return; }
+    if (ds.copyinvite) { const el = $('inviteLink'); if (el) { el.select(); (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).then(() => UI.toast(P('Link copied', 'Ссылка скопирована')), () => UI.toast(P('Copy the selected link', 'Скопируйте выделенную ссылку'))); } return; }
     if (ds.actas) { acting = ds.actas; ui = { screen: 'home' }; render(1); UI.toast(P('You now act as ', 'Вы действуете как ') + cname(acting)); return; }
     if (ds.doc) { DOCS[ds.doc](ds.id); return; }
     if (ds.tplpick) { tplKind = ds.tplpick; const f = $('tplFile'); if (f) { f.value = ''; f.click(); } return; }
@@ -1832,7 +2022,7 @@
     if (ds.unbasket) { basket = basket.filter(l => l.from_product !== ds.unbasket); render(0); return; }
     if (ds.rmline !== undefined) { basket.splice(Number(ds.rmline), 1); render(0); return; }
     if (t.id === 'r_addhs') { const h = RULES.categories.bakery.hs_codes.find(x => x.code === $('r_hs').value); basket.push({ hs: h.code, name: h.ru, unit: 'кг', qty: 1000, target_price: '', specification: '' }); render(0); return; }
-    if (t.id === 'bk_disconnect') { if (run(w => MARKET.disconnectBank(w, acting, nowIso()), P('Bank disconnected, its data deleted', 'Выписка отключена, данные удалены'))) render(0); return; }
+    if (t.id === 'bk_disconnect') { if (run('disconnectBank', {}, P('Bank disconnected, its data deleted', 'Выписка отключена, данные удалены'))) render(0); return; }
   });
   // Links to places (the header menu, rows, Full timeline) open in place and keep the browser history.
   document.addEventListener('click', e => {
@@ -1870,6 +2060,8 @@
   });
   // Enter: next field, and from the last field the step's main button.
   $('stage').addEventListener('keydown', e => {
+    // in a message Enter sends and Shift with Enter starts a new line
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && !e.shiftKey && /^m_(deal|team)$/.test(e.target.id || '')) { e.preventDefault(); drafts[dk(e.target.id)] = e.target.value; post(e.target.id.slice(2)); return; }
     if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target;
     if (!t.matches || !t.matches('input:not([type=checkbox]):not([type=radio]),select') || t.id === 'acting' || t.id === 'r_hs') return;
@@ -1919,12 +2111,28 @@
   else API.probe().then(p => {
     if (!p.server) { startLocal(); placeFromUrl(); texts(); render(0); return; }
     LIVE.on = true;
+    const inv = /^#invite=([\w-]{20,200})$/.exec(location.hash);
+    if (inv) {
+      // an invite link signs in as the new person, whoever this tab was before
+      try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+      API.inviteInfo(inv[1]).then(r => {
+        if (!r.ok) { UI.toast(apiError(r), true); begin(p); return; }
+        API.token.del(); account = null; LIVE.ready = true;
+        invite = Object.assign({ token: inv[1] }, r.body.invite);
+        loadMine(); ui = { screen: 'flow', flow: 'join', step: 0 };
+        texts(); render(0);
+      });
+      return;
+    }
+    begin(p);
+  });
+  function begin(p){
     if (p.account) { LIVE.ready = true; enter(p.account); return; }
     demoList = p.demo || [];
     account = null; LIVE.ready = true;
     loadMine(); texts(); render(0);
     if (p.expired) UI.toast(P('You were signed out. Sign in again.', 'Сессия закончилась, войдите снова.'));
-  });
+  }
 })();
 </script>
 </body>

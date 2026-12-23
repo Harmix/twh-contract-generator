@@ -1,6 +1,7 @@
 /* POST /api/auth/signup {email, password, name, company}
  * Creates a non-demo account and registers its company in the shared workspace in one
  * SQL statement, so there is never an account without a company or the other way round.
+ * That account is the company's admin: it can invite teammates (api/team.js).
  * The company goes through the same engine check as "Add company" in the browser. */
 const L = require('../_lib.js');
 
@@ -32,10 +33,10 @@ module.exports = L.route({
             update twh_demo_workspace set version = version + 1, data = $1::jsonb, updated_at = now()
             where id = $2 and version = $3 returning version),
           acc as (
-            insert into twh_demo_accounts (email, name, company_id, company, pass_hash, is_demo)
-            select $4, $5, $6, $7::jsonb, $8, false from ws
-            returning id, email, name, company_id, is_demo)
-          select ws.version, acc.id, acc.email, acc.name, acc.company_id, acc.is_demo from ws, acc`,
+            insert into twh_demo_accounts (email, name, company_id, company, pass_hash, is_demo, member_role)
+            select $4, $5, $6, $7::jsonb, $8, false, 'admin' from ws
+            returning id, email, name, company_id, is_demo, member_role)
+          select ws.version, acc.id, acc.email, acc.name, acc.company_id, acc.is_demo, acc.member_role from ws, acc`,
           [JSON.stringify(W), L.WS_ID, cur.version, email, name, c.id, JSON.stringify(company), passHash]);
       } catch (e) {
         if (e && e.code === '23505') throw new L.ApiError(409, 'email_taken');
@@ -43,7 +44,7 @@ module.exports = L.route({
       }
       if (rows.length) {
         const token = await L.createSession(rows[0].id);
-        return { status: 201, body: { token, account: L.publicAccount(rows[0]), version: Number(rows[0].version), data: W } };
+        return { status: 201, body: { token, account: L.publicAccount(rows[0]), version: Number(rows[0].version), data: L.viewFor(W, L.publicAccount(rows[0])) } };
       }
       // The workspace moved on between read and write: read it again and retry.
     }

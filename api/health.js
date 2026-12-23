@@ -1,10 +1,11 @@
 /* GET /api/health — показывает, что функция работает и база Neon доступна.
  * DATABASE_URL подставляет интеграция Neon в Vercel. Секретов в ответе нет. */
 const { neon } = require('@neondatabase/serverless');
+const { dbUrl } = require('../db/url.js');
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const url = process.env.DATABASE_URL;
+  const url = dbUrl();
   if (!url) return res.status(503).json({ ok: false, db: 'DATABASE_URL не задан' });
   try {
     const sql = neon(url);

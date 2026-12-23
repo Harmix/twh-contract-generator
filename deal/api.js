@@ -55,7 +55,12 @@ window.API = {
   logout: () => { const r = call('POST', '/api/auth/logout', {}); token.del(); return r; },
   me: () => call('GET', '/api/me'),
   get: (v) => call('GET', '/api/workspace' + (v ? '?v=' + encodeURIComponent(v) : ''), undefined, 10000),
-  put: (baseVersion, data) => call('PUT', '/api/workspace', { baseVersion, data }, 15000),
+  command: (c) => call('POST', '/api/command', c, 15000),
+  team: () => call('GET', '/api/team'),
+  invite: (body) => call('POST', '/api/team', body),
+  removeMember: (id) => call('DELETE', '/api/team?id=' + encodeURIComponent(id)),
+  inviteInfo: (t) => call('POST', '/api/auth/invite', { token: t }),
+  join: (t, password) => call('POST', '/api/auth/invite', { token: t, password }, 20000).then(keep),
   reset: () => call('POST', '/api/workspace/reset', {}, 20000)
 };
 })();

@@ -4,7 +4,7 @@
 (function () {
 const SEED = { companies: [
   { role:'supplier', name:'ТОО «Кондитерский дом Алатау»', country:'Казахстан', reg:'041240004821', email:'sales@alatau-demo.kz', city:'Алматы',
-    rep:'Ахметов А.К., директор', address:'г. Алматы, ул. Розыбакиева 247', bank:'АО «Alatau City Bank»', iban:'KZ123456789012345678', swift:'TSESKZKA',
+    rep:'Ахметов А.К., директор', lawyer:'Нурланова Д.С.', address:'г. Алматы, ул. Розыбакиева 247', bank:'АО «Alatau City Bank»', iban:'KZ123456789012345678', swift:'TSESKZKA',
     certs:['eaeu_decl','quality_cert','gost'], export_to:['UZ','KG','TJ'], lead_time_days:12,
     products:[
       { name:'Вафли сахарные «Алтын»', description:'Вафли с жировой начинкой, короб 5 кг', hs:'1905.32', unit:'кг', price:2.35, moq:2000, packaging:'Гофротара (картон), 5 кг', shelf_life_months:9, standard:'СТ РК 1183-2003', pack:{ per_box:5, net_box:5, gross_box:5.45, m3_box:0.021 } },

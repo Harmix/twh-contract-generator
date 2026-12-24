@@ -100,6 +100,10 @@
   let account = null, version = 0, demoList = [];
   let W = null, acting = null, basket = [], drafts = {}, ui = { screen: 'home' };
   let team = null, invite = null;       // people of this company; an invite link being accepted
+  let partners = null, lastPartner = null;   // open invites to other companies; the last link, kept only in memory
+  /* A private workspace: this company's own, or one it was invited to. The shared demo has none. */
+  const priv = () => (W && W.private) || null;
+  const owner = () => !!(LIVE.on && priv() && priv().owner_id === acting && memberRole() === 'admin');
   const secret = { pass: '' };          // the password being typed: memory only, never saved
   const acctKey = () => 'twh-account-v1:' + (account ? account.id : 'guest');
   const load = k => { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; } catch(e){ return null; } };
@@ -285,7 +289,7 @@
       try {
         const r = await TEMPLATE.fill(TPL.bytes(rec), DEAL.templateValues(DL(), tpl.kind, tpl.id));
         saveFile(r.file, filename.replace(/\.docx$/, '') + ' (' + rec.name.replace(/\.docx$/i, '') + ').docx');
-        const own = tpl.kind === 'contract' ? [...new Set(history().flatMap(h => h.changes.map(c => c.key)))].filter(k => !['incoterms', 'delivery_place'].includes(k)) : [];
+        const own = tpl.kind === 'contract' ? [...new Set(versions().flatMap(h => h.changes.map(c => c.key)))].filter(k => !['incoterms', 'delivery_place'].includes(k)) : [];
         if (own.length) UI.toast(P('Filled. Your template does not contain these changes, add them by hand: ', 'Готово. Этих правок в вашем шаблоне нет, внесите их вручную: ') + own.map(changeName).join(', '), true);
         else if (r.missing.length) UI.toast(P('Filled. Not in this deal yet: ', 'Готово. В сделке пока нет: ') + r.missing.join(', '));
       } catch(e){ UI.toast(UI.t('docxFail', { e: e.message }), true); }
@@ -323,6 +327,7 @@
   /* ---------- what to do now ---------- */
   function waitText(s){
     // The demo holds one deal. A buyer outside it can reset the demo to start its own.
+    if (/^Сделка уже заключена с другим поставщиком/.test(s) && priv()) return P('This workspace already has a deal with another company.', 'В этом пространстве уже идёт сделка с другой компанией.');
     if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return P('This demo already has a deal between other companies. Reset the demo in Companies to start yours.', 'В демо уже идёт сделка других компаний. Сбросьте демо в разделе «Компании», чтобы начать свою.');
     if (ru()) return UI.clean(s);
     let m;
@@ -350,7 +355,7 @@
       return { flow: 'compare', arg: r.id, item, h: P(`Compare the offers for ${r.ref}`, `Сравните предложения по ${r.ref}`),
         sub: P((subs === 1 ? '1 offer is in' : `${subs} offers are in`) + (left ? `, ${left} still to reply by ${date(r.offer_deadline)}.` : '.'), `Получено предложений: ${subs}` + (left ? `, ещё ждём ${left} до ${date(r.offer_deadline)}.` : '.')), go: P('Compare offers', 'Сравнить') };
     }
-    if (a.kind === 'approve_contract') return { flow: 'contract', item: 'contract/' + d.contract.number, h: P(`Approve contract ${d.contract.number}`, `Согласуйте договор ${d.contract.number}`), sub: history().length ? versionHead(history()[history().length - 1]) : P(`${money(d.deal.frame_limit, d.deal.currency)}, built from the request and the accepted offer.`, `${money(d.deal.frame_limit, d.deal.currency)}, собран из запроса и принятого предложения.`), go: P('Review contract', 'Проверить и согласовать') };
+    if (a.kind === 'approve_contract') return { flow: 'contract', item: 'contract/' + d.contract.number, h: P(`Approve contract ${d.contract.number}`, `Согласуйте договор ${d.contract.number}`), sub: versions().length ? versionHead(versions()[versions().length - 1]) : P(`${money(d.deal.frame_limit, d.deal.currency)}, built from the request and the accepted offer.`, `${money(d.deal.frame_limit, d.deal.currency)}, собран из запроса и принятого предложения.`), go: P('Review contract', 'Проверить и согласовать') };
     if (a.kind === 'approve_spec') { const sp = d.specs.find(x => x.id === a.id); return { flow: 'spec', arg: a.id, item: 'contract/spec-' + sp.number, h: P(`Approve specification No. ${sp.number}`, `Согласуйте спецификацию №${sp.number}`), sub: P(`${money(DEAL.specTotal(sp), d.deal.currency)} of goods from the accepted offer, delivery by ${date(sp.delivery_date)}.`, `Товары на ${money(DEAL.specTotal(sp), d.deal.currency)} из принятого предложения, поставка до ${date(sp.delivery_date)}.`), go: P('Review specification', 'Открыть спецификацию') }; }
     if (a.kind === 'pay') { const p = d.payments.find(x => x.id === a.id), inv = d.invoices.find(x => x.id === p.invoice_id); return { flow: 'pay', arg: a.id, item: 'payments/' + p.ref, h: P(`Pay ${money(p.amount, p.currency)}`, `Оплатите ${money(p.amount, p.currency)}`), sub: P(`${p.purpose_en}${inv ? ', invoice ' + inv.number : ''}, due ${date(p.due_at)}.`, `${UI.clean(p.purpose_ru)}${inv ? ', счёт ' + inv.number : ''}, срок ${date(p.due_at)}.`), go: P('Pay invoice', 'Оплатить счёт') }; }
     if (a.kind === 'confirm_payment') { const p = d.payments.find(x => x.id === a.id); return { flow: 'confirm', arg: a.id, item: 'payments/' + p.ref, h: P(`Confirm payment ${p.ref}`, `Подтвердите поступление ${p.ref}`), sub: P(`The buyer marked ${money(p.amount, p.currency)} as paid. Check that it arrived.`, `Покупатель отметил оплату ${money(p.amount, p.currency)}. Проверьте, что деньги пришли.`), go: P('Confirm payment', 'Подтвердить') }; }
@@ -368,8 +373,21 @@
      once connected, the statement confirms payments by itself. */
   function myMoves(){
     if (!W || !me()) return [];
-    const acts = actsOf(acting);
-    return acts.filter(a => a.kind === 'bank_connect').concat(acts.filter(a => a.kind !== 'wait' && a.kind !== 'bank_connect')).map(a => { const m = describe(a); if (m) m.left = TEAM.daysLeft(W, a, nowIso()); return m; }).filter(Boolean);
+    const setup = setupMoves();
+    // with nobody to ask yet, a buyer has nothing to pick from
+    const acts = actsOf(acting).filter(a => !(setup.length && a.kind === 'goto_catalog'));
+    return acts.filter(a => a.kind === 'bank_connect').concat(acts.filter(a => a.kind !== 'wait' && a.kind !== 'bank_connect')).map(a => { const m = describe(a); if (m) m.left = TEAM.daysLeft(W, a, nowIso()); return m; }).filter(Boolean).concat(setup);
+  }
+  /* The first steps in an empty private workspace: your products, then the other side. */
+  function setupMoves(){
+    if (!priv() || priv().owner_id !== acting) return [];
+    const sup = me().role === 'supplier', out = [];
+    if (sup && can('addProduct') && !W.catalog.length) out.push({ flow: 'product', h: P('Add your products', 'Добавьте свои товары'), sub: P('Buyers pick from them when they send a request.', 'Из них покупатель собирает запрос.'), go: P('Add a product', 'Добавить товар') });
+    if (owner() && W.companies.length === 1) {
+      if (!partners) loadPartners();
+      else if (!partners.length) out.push({ flow: 'partner', h: sup ? P('Invite a buyer', 'Пригласите покупателя') : P('Invite a supplier', 'Пригласите поставщика'), sub: P('You get a link to send them.', 'Вы получите ссылку, которую нужно им отправить.'), go: P('Invite', 'Пригласить') });
+    }
+    return out;
   }
   const moveBtn = (m, primary, id) => `<button type="button" class="btn${primary ? '' : ' btn-secondary'}"${id ? ` id="${id}"` : ''} data-start="${m.flow}"${m.arg ? ` data-arg="${esc(m.arg)}"` : ''}>${esc(m.go)}</button>`;
   /* Overdue and nearly due steps are marked; anything further away stays quiet. */
@@ -414,6 +432,7 @@
     let m;
     if (/^Документ на проверке у юриста/.test(s)) return { lbl: P('Waiting on your lawyer', 'Ждём вашего юриста'), h: P('Contract under legal review', 'Договор на проверке'), sub: P('You can approve it once the lawyer is done.', 'Согласовать можно будет после ответа юриста.'), own: true };
     if (/^Документов на проверку нет/.test(s)) return { ic: 'check', lbl: P('All clear', 'Всё сделано'), h: P('Nothing to review', 'Проверять нечего'), sub: P('Documents show up here when a colleague asks you to review them.', 'Документы появятся здесь, когда коллега попросит их проверить.'), own: true };
+    if (/^Сделка уже заключена с другим поставщиком/.test(s) && priv()) return { lbl: P('Not available yet', 'Пока недоступно'), h: P('This workspace already has a deal', 'В пространстве уже есть сделка'), sub: P('It is with another company. Its owner can start the next one when it is over.', 'Она с другой компанией. Следующую владелец начнёт, когда эта закончится.') };
     if (/^Сделка уже заключена с другим поставщиком/.test(s) && me() && me().role === 'buyer') return { lbl: P('Demo in use', 'Демо занято'), h: P('This demo already has a deal', 'В демо уже идёт сделка'), sub: P('Reset the demo in Companies to start yours.', 'Сбросьте демо в разделе «Компании», чтобы начать свою.') };
     if ((m = /^Ждём согласования договора от стороны «(.+)»$/.exec(s))) return { lbl: P(`Waiting on the ${n(m[1]).toLowerCase()}`, `Ждём сторону «${m[1]}»`), h: P('Contract approval', 'Согласование договора'), sub: P(`You approved it. The ${n(m[1]).toLowerCase()} reviews it next.`, `Вы согласовали. Дальше договор смотрит сторона «${m[1]}».`) };
     if ((m = /^Ждём предложений по (\S+) от (\d+) поставщиков \(до (\S+)\)$/.exec(s))) return { lbl: P('Waiting on suppliers', 'Ждём поставщиков'), h: P(`Offers for ${m[1]}`, `Предложения по ${m[1]}`), sub: P(`${m[2]} suppliers can reply until ${date(m[3])}.`, `Поставщиков: ${m[2]}, ответить можно до ${date(m[3])}.`), until: m[3] };
@@ -424,7 +443,7 @@
   }
   /* Home: what matters now in its own block on top, then the figures, then the latest activity, each under its own heading. */
   function homeHtml(){
-    if (LIVE.on && !me()) return `<h1 class="q">${esc(P('Your company is not in the demo', 'Вашей компании нет в демо'))}</h1><p class="sub">${esc(P('Sign out and create a new account.', 'Выйдите и создайте новый аккаунт.'))}</p>`;
+    if (LIVE.on && !me()) return `<h1 class="q">${esc(P('Your company is not here', 'Вашей компании здесь нет'))}</h1><p class="sub">${esc(P('Sign out and create a new account.', 'Выйдите и создайте новый аккаунт.'))}</p>`;
     const moves = myMoves();
     let top, brief = false;
     if (moves.length) {
@@ -540,7 +559,7 @@
   const routesList = () => Object.entries(RULES.routes).map(([k, r]) => [k, P(r.name_en, r.name_ru)]);
   const presetList = () => RULES.payment_presets.map(p => [p.id, UI.preset(p.id)]);
   const roadInc = () => Object.keys(RULES.incoterms).filter(k => RULES.incoterms[k].road_ok).map(k => [k, k + ', ' + P(RULES.incoterms[k].name_en, RULES.incoterms[k].name_ru)]);
-  const COUNTRIES = ['Казахстан', 'Узбекистан', 'Кыргызстан', 'Таджикистан', 'Армения', 'Другая'];
+  const COUNTRIES = ['Казахстан', 'Узбекистан', 'Кыргызстан', 'Таджикистан', 'Армения', 'Латвия', 'Другая'];
   const productLine = p => P(`${n(p.description)}. Min. order ${num(p.moq)} ${n(p.unit)}, keeps ${p.shelf_life_months || 0} months, ${n(p.standard)}`, `${n(p.description)}. Мин. партия ${num(p.moq)} ${n(p.unit)}, срок годности ${p.shelf_life_months || 0} мес., ${n(p.standard)}`);
   const lineName = l => n(l.name);
   function docsFor(route, inc){
@@ -617,10 +636,10 @@
   }
   const versionHead = h => P(`Version ${h.version}, ${short(DL().parties[h.actor + '_id'])}`, `Версия ${h.version}, «${short(DL().parties[h.actor + '_id'])}»`) + (h.by ? ', ' + n(h.by) : '') + ', ' + when(h.at);
   const versionHtml = h => `<p class="small" style="margin:0 0 8px">${esc(versionHead(h))}</p>${h.note ? `<p class="note">${esc(h.note)}</p>` : ''}${changesHtml(h.changes)}`;
-  const history = () => (DL() && DL().contract.history) || [];
+  const versions = () => (DL() && DL().contract.history) || [];
   /* what to read before approving: every version since your own last one */
   function newVersions(){
-    const h = history(), role = myRole();
+    const h = versions(), role = myRole();
     let i = h.length; while (i > 0 && h[i - 1].actor !== role) i--;
     return i < h.length ? h.slice(i) : h.slice(-1);
   }
@@ -651,7 +670,7 @@
     const d = DL(); if (!d || !myRole() || d.contract.status === 'AGREED') return null;
     const v = d.contract.version, touched = ceTouched(), base = touched ? Number(val('ce_base', v)) : v, forLawyer = flow === 'suggest';
     if (base !== v) {
-      const since = history().filter(h => h.version > base);
+      const since = versions().filter(h => h.version > base);
       return [{ h: P('The contract changed while you were editing', 'Договор изменился, пока вы его правили'), sub: P(`It is now version ${v}. Your edits are kept. If you both changed the same clause, yours will replace theirs in the next version.`, `Сейчас это версия ${v}. Ваши правки сохранены. Если вы оба меняли один и тот же пункт, в следующей версии ваш текст заменит их текст.`),
         body: `<div data-cestale="1">${since.map(versionHtml).join('')}</div>`,
         below: `<button type="button" class="textlink" data-cedrop="1">${esc(P('Discard my edits', 'Удалить мои правки'))}</button>`,
@@ -716,7 +735,7 @@
             `<label class="field"><span>${esc(P('HS code', 'Код ТН ВЭД'))}</span><select id="r_hs">${opt(hsList.map(h => [h.code, h.code + ', ' + P(h.en, h.ru)]), '')}</select></label><button type="button" class="btn btn-secondary" id="r_addhs">${esc(P('Add line', 'Добавить позицию'))}</button>`) },
         { h: P('Delivery and payment', 'Доставка и оплата'),
           body: row(select('r_route', P('Destination country', 'Страна назначения'), routesList(), 'UZ'), select('r_inc', P('Incoterms', 'Incoterms'), roadInc(), 'DAP')) +
-            input('r_place', P('Delivery place', 'Место поставки'), 'г. Ташкент, ул. Амира Темура 15, склад Покупателя') +
+            input('r_place', P('Delivery place', 'Место поставки'), priv() ? '' : 'г. Ташкент, ул. Амира Темура 15, склад Покупателя') +
             row(input('r_del', P('Delivery by', 'Поставка до'), plusDays(30), 'date'), input('r_dead', P('Offers due by', 'Предложения до'), plusDays(3), 'date')) +
             row(select('r_cur', P('Currency', 'Валюта'), [['USD','USD'],['EUR','EUR'],['KZT','KZT']], 'USD'), select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70')) +
             `<p class="small" data-hint="r_pay" style="margin:-8px 0 24px">${esc(UI.preset(val('r_pay', '30_70'), true))}</p>` +
@@ -835,8 +854,16 @@
         body: input('i_name', P('Name', 'Имя'), '') + input('i_email', P('Email', 'E-mail'), '', 'email') + select('i_role', P('Role', 'Роль'), roleList(), 'coordinator') + `<p class="small" style="margin:-8px 0 24px">${esc(P('A coordinator runs the deals. A lawyer reads and reviews documents and writes messages. An admin also invites people.', 'Координатор ведёт сделки. Юрист читает и проверяет документы и пишет сообщения. Администратор ещё и приглашает людей.'))}</p>`,
         final: P('Create link', 'Создать ссылку'), run: sendInvite }];
     },
+    /* the owner of a private workspace calls in the other side of a deal */
+    partner: () => {
+      if (!owner()) return null;
+      const buy = me().role === 'supplier';
+      return [{ h: buy ? P('Invite a buyer', 'Пригласите покупателя') : P('Invite a supplier', 'Пригласите поставщика'), sub: P('You get a link to send them. They register their company with it and see only you, not the others you invite.', 'Вы получите ссылку, которую нужно им отправить. По ней они регистрируют свою компанию и видят только вас, а не других приглашённых.'),
+        body: input('pt_name', P('Company name', 'Наименование компании'), '') + input('pt_email', P('Email they will sign in with', 'E-mail, с которым они будут входить'), '', 'email'),
+        final: P('Create link', 'Создать ссылку'), run: sendPartner }];
+    },
     join: () => {
-      if (!LIVE.on || account || !invite) return null;
+      if (!LIVE.on || account || !invite || invite.kind === 'company') return null;
       return [{ h: P(`Join ${n(invite.company_name)}`, `Вход в команду «${n(invite.company_name)}»`), sub: P(`${invite.name}, ${roleName(invite.member_role).toLowerCase()}. You sign in as ${invite.email}.`, `${invite.name}, ${roleName(invite.member_role).toLowerCase()}. Вход по адресу ${invite.email}.`), noBack: true,
         body: passInput(P('Choose a password, at least 8 characters', 'Придумайте пароль, не короче 8 символов'), 'new-password', invite.email),
         final: P('Join', 'Войти'), run: joinTeam }];
@@ -947,11 +974,14 @@
   };
   /* Company: 2 screens for a buyer, 3 for a supplier or a new account. The first one takes past documents. */
   function regSteps(account){
+    const inv = account && invite && invite.kind === 'company' ? invite : null;
+    if (inv) drafts.g_role = inv.role;
     const sup = val('g_role', 'buyer') === 'supplier';
     const routes = Object.entries(RULES.routes).filter(([k]) => k !== 'OTHER');
     const steps = [
       { h: P('Your company', 'Ваша компания'),
-        body: PREFILL.zoneHtml() + row(select('g_role', P('Role', 'Роль'), [['buyer', P('Buyer', 'Покупатель')], ['supplier', P('Supplier', 'Поставщик')]], 'buyer'), select('g_country', P('Country', 'Страна'), COUNTRIES.map(x => [x, n(x)]), 'Казахстан')) +
+        sub: !account ? '' : inv ? P(`${n(inv.from)} invited you to a deal. Only you and they see it.`, `«${n(inv.from).replace(/^(ТОО|ООО|АО|ИП|АКБ)\s+/, '').replace(/^«(.*)»$/, '$1')}» приглашает вас к сделке. Её видите только вы и они.`) : P('You get a private workspace. Nobody else sees it until you invite them.', 'Вы получите отдельное пространство. Его никто не видит, пока вы не пригласите.'),
+        body: PREFILL.zoneHtml() + row(select('g_role', P('Role', 'Роль'), [['buyer', P('Buyer', 'Покупатель')], ['supplier', P('Supplier', 'Поставщик')]].filter(x => !inv || x[0] === inv.role), 'buyer'), select('g_country', P('Country', 'Страна'), COUNTRIES.map(x => [x, n(x)]), 'Казахстан')) +
           input('g_name', P('Company name', 'Наименование'), '') + input('g_reg', P('BIN or registration number', 'БИН или рег. номер'), '') +
           row(input('g_city', P('City', 'Город'), ''), input('g_addr', P('Address', 'Адрес'), '')) },
       { h: P('Contacts and bank', 'Контакты и банк'), sub: P('The bank details are checked for format.', 'Реквизиты проверяются по формату.'),
@@ -965,11 +995,11 @@
         `<h2 class="h2">${esc(P('Certificates', 'Сертификаты'))}</h2><div class="checks">${MARKET.COMPLIANCE.filter(c => c.id !== 'shelf_75').map(c => check('cert:' + c.id, UI.comp(c.id), false)).join('')}</div>` +
         `<h2 class="h2">${esc(P('Exports to', 'Экспортирует в'))}</h2><div class="checks">${routes.map(([k, r]) => check('exp:' + k, P(r.name_en, r.name_ru), false)).join('')}</div>`;
       if (account) body += (sup ? `<h2 class="h2">${esc(P('Your account', 'Ваш аккаунт'))}</h2>` : '') +
-        authInput('a_name', P('Your name', 'Ваше имя'), '', 'text', 'name') + authInput('a_email', P('Email to sign in', 'E-mail для входа'), val('g_email', ''), 'email', 'username') +
+        authInput('a_name', P('Your name', 'Ваше имя'), '', 'text', 'name') + (inv ? `<label class="field"><span>${esc(P('Email to sign in', 'E-mail для входа'))}</span><input type="email" value="${esc(inv.email)}" readonly autocomplete="username"></label>` : authInput('a_email', P('Email to sign in', 'E-mail для входа'), val('g_email', ''), 'email', 'username')) +
         passInput(P('Password, at least 8 characters', 'Пароль, не короче 8 символов'), 'new-password');
       steps.push({ h: sup && account ? P('Products and your account', 'Поставки и ваш аккаунт') : sup ? P('How it ships', 'Как отгружает') : P('Your account', 'Ваш аккаунт'),
         sub: account ? P('You sign in with this email.', 'С этим e-mail вы будете входить.') : '', body,
-        check: account ? () => !String(val('a_name', '')).trim() ? P('Enter your name', 'Введите имя') : (emailOk(val('a_email', val('g_email', ''))) ? '' : P('Check the email', 'Проверьте e-mail')) : null });
+        check: account ? () => !String(val('a_name', '')).trim() ? P('Enter your name', 'Введите имя') : (inv || emailOk(val('a_email', val('g_email', ''))) ? '' : P('Check the email', 'Проверьте e-mail')) : null });
     }
     return steps;
   }
@@ -1033,12 +1063,37 @@
     ui = { screen: 'home' };
     await enter(r.body.account);
   }
+  /* The invite link stays in the address until the company is registered, so a reload does not lose it. */
+  function dropHash(){ if (/^#invite=/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} }
+  function dropInvite(){ invite = null; dropHash(); }
+  /* ---------- companies you invited into your private workspace ---------- */
+  async function loadPartners(){
+    const wh = account, r = await API.partners();
+    if (account !== wh) return;
+    partners = r.ok ? r.body.invites || [] : [];
+    if (ui.screen === 'home' || (ui.screen === 'sec' && ui.sec === 'companies')) render(0, false, 'soft');
+  }
+  async function sendPartner(){
+    const r = await API.invitePartner({ company_name: val('pt_name', ''), email: val('pt_email', '') });
+    if (!r.ok) { UI.toast(apiError(r), true); return; }
+    lastPartner = { id: r.body.invite.id, name: r.body.invite.company_name, link: location.origin + location.pathname + '#invite=' + r.body.token };
+    for (const k of Object.keys(drafts)) if (k.startsWith(mine('pt_'))) delete drafts[k];
+    ui = { screen: 'sec', sec: 'companies' };
+    render(1); loadPartners();
+  }
+  const linkNote = x => `<div class="note"><p style="margin:0 0 8px">${esc(P(`Send this link to ${x.name}. It is shown only now.`, `Отправьте эту ссылку: ${x.name}. Она показывается только сейчас.`))}</p><input class="input" readonly id="inviteLink" value="${esc(x.link)}" aria-label="${esc(P('Invite link', 'Ссылка-приглашение'))}"><div class="acts" style="margin:12px 0 0"><button type="button" class="btn btn-secondary" data-copyinvite="1">${esc(P('Copy link', 'Скопировать'))}</button></div></div>`;
+  function partnersHtml(){
+    if (!owner()) return '';
+    if (!partners) { loadPartners(); return ''; }
+    return (lastPartner ? linkNote(lastPartner) : '') + (partners.length ? h2(P('Invited, not registered yet', 'Приглашены, ещё не зарегистрированы')) +
+      `<ul class="rows">${partners.map(x => `<li><div class="main"><div class="t1">${esc(x.company_name)}</div><div class="t2">${esc(x.email)}, ${esc(P('link works until ', 'ссылка до ') + date(String(x.expires_at).slice(0, 10)))}</div></div><div class="end"><button type="button" class="textlink" data-rmpartner="${esc(x.id)}">${esc(P('Cancel', 'Отменить'))}</button></div></li>`).join('')}</ul>` : '');
+  }
   function teamPanel(){
     if (!LIVE.on || !account) return '';
     if (!team) { loadTeam(); return ''; }
     const boss = memberRole() === 'admin' && !account.is_demo;
     return panel(P('People', 'Люди'), `<ul class="rows">${team.map(m => `<li><div class="main"><div class="t1">${esc(n(m.name) || m.email)}${m.you ? esc(P(', you', ', вы')) : ''}</div><div class="t2 mrole">${pill(roleName(m.member_role), 'off')}<span class="t2t">${esc(m.email)}${m.joined ? '' : esc(P(', has not joined yet', ', ещё не вошёл'))}</span></div></div>${boss && !m.you ? `<div class="end"><button type="button" class="textlink" data-rmmember="${esc(m.id)}">${esc(P('Remove', 'Убрать'))}</button></div>` : ''}</li>`).join('')}</ul>` +
-      (lastInvite ? `<div class="note"><p style="margin:0 0 8px">${esc(P(`Send this link to ${lastInvite.name}. It is shown only now.`, `Отправьте эту ссылку: ${lastInvite.name}. Она показывается только сейчас.`))}</p><input class="input" readonly id="inviteLink" value="${esc(lastInvite.link)}" aria-label="${esc(P('Invite link', 'Ссылка-приглашение'))}"><div class="acts" style="margin:12px 0 0"><button type="button" class="btn btn-secondary" data-copyinvite="1">${esc(P('Copy link', 'Скопировать'))}</button></div></div>` : '') +
+      (lastInvite ? linkNote(lastInvite) : '') +
       (boss ? `<div class="acts" style="margin:16px 0"><button type="button" class="btn btn-secondary" data-start="invite">${esc(P('Invite a colleague', 'Пригласить коллегу'))}</button></div>` : ''));
   }
   /* ---------- legal review, on the contract and specification pages ---------- */
@@ -1082,7 +1137,7 @@
   /* ---------- flow actions ---------- */
   function createRfq(){
     const compliance = MARKET.COMPLIANCE.filter(c => val('comp:' + c.id, ['eaeu_decl', 'shelf_75'].includes(c.id))).map(c => c.id);
-    const args = { lines: basket, route: val('r_route', 'UZ'), delivery_place: val('r_place', 'г. Ташкент, ул. Амира Темура 15, склад Покупателя'), incoterms: val('r_inc', 'DAP'),
+    const args = { lines: basket, route: val('r_route', 'UZ'), delivery_place: val('r_place', priv() ? '' : 'г. Ташкент, ул. Амира Темура 15, склад Покупателя'), incoterms: val('r_inc', 'DAP'),
       currency: val('r_cur', 'USD'), payment_preset: val('r_pay', '30_70'), delivery_date: val('r_del', plusDays(30)), offer_deadline: val('r_dead', plusDays(3)), compliance };
     const ok = submitting([mine('r_'), mine('comp:')], () => run('createRFQ', args, P('Suppliers matched. Choose who gets the request.', 'Поставщики подобраны. Выберите, кому отправить запрос.')));
     if (!ok) return false;
@@ -1175,7 +1230,7 @@
     if (ru()) return UI.clean(e.text);
     const ref = /^Спецификация №(\d+)$/.test(e.ref) ? 'Specification No. ' + e.ref.replace(/\D/g, '') : n(e.ref);
     const T = {
-      WORKSPACE_CREATED: 'Demo workspace created', COMPANY_REGISTERED: `Company registered: ${ref}`, PRODUCT_PUBLISHED: `Product ${ref} added to the catalog`,
+      WORKSPACE_CREATED: 'Demo workspace created', WORKSPACE_CLEARED: 'Requests, the deal and messages were cleared', COMPANY_REGISTERED: `Company registered: ${ref}`, PRODUCT_PUBLISHED: `Product ${ref} added to the catalog`,
       RFQ_CREATED: `${ref} created`, RFQ_SENT: `${ref} sent to suppliers`, RFQ_CLOSED: `${ref} closed by the buyer`, RFQ_DECLINED: `A supplier declined ${ref}`,
       OFFER_SUBMITTED: `Offer ${ref} sent to the buyer`, OFFER_REJECTED: `Offer ${ref} rejected`, OFFER_ACCEPTED: `Offer ${ref} accepted, deal created`,
       BANK_CONNECTED: `Bank statement connected, ${ref}`, BANK_DISCONNECTED: 'Bank statement disconnected, its data deleted', BANK_STATEMENT: `Statement received from ${ref}`,
@@ -1322,7 +1377,7 @@
     const dealEv = new Set(role && d ? d.events : []);
     return MARKET.timeline(W).filter(e => e.actor === acting || refs.has(e.ref) || dealEv.has(e) || e.type === 'WORKSPACE_CREATED');
   }
-  const EV_IC = { WORKSPACE_CREATED: 'flag', COMPANY_REGISTERED: 'company', PRODUCT_PUBLISHED: 'product', RFQ_CREATED: 'request', RFQ_SENT: 'send', RFQ_CLOSED: 'x', RFQ_DECLINED: 'x',
+  const EV_IC = { WORKSPACE_CREATED: 'flag', WORKSPACE_CLEARED: 'flag', COMPANY_REGISTERED: 'company', PRODUCT_PUBLISHED: 'product', RFQ_CREATED: 'request', RFQ_SENT: 'send', RFQ_CLOSED: 'x', RFQ_DECLINED: 'x',
     OFFER_SUBMITTED: 'offer', OFFER_REJECTED: 'x', OFFER_ACCEPTED: 'check', BANK_CONNECTED: 'bank', BANK_DISCONNECTED: 'bank', BANK_STATEMENT: 'bank', DEAL_CREATED: 'contract',
     CONTRACT_UPDATED: 'contract', CONTRACT_APPROVED: 'pen', CONTRACT_AGREED: 'check', CONTRACT_REGISTERED: 'bank', SPEC_CREATED: 'spec', SPEC_FROM_OFFER: 'spec', SPEC_UPDATED: 'spec', SPEC_APPROVED: 'pen',
     SPEC_AGREED: 'check', INVOICE_ISSUED: 'invoice', PAYMENT_INITIATED: 'payment', PAYMENT_CONFIRMED: 'check', PAYMENT_CONFIRMED_BY_BANK: 'bank', PAYMENT_RECONCILED: 'check',
@@ -1454,7 +1509,7 @@
           ['#', P('Approvals', 'Согласование')],
         ].concat(approvals(d.contract.approvals, d.contract.version))) +
         reviewPanel('contract', '') +
-        (history().length ? panel(P('Changes', 'Правки'), history().slice().reverse().map(versionHtml).join('')) : '') +
+        (versions().length ? panel(P('Changes', 'Правки'), versions().slice().reverse().map(versionHtml).join('')) : '') +
         (src.length ? `<details class="more pmore"><summary>${icon('info')}<span>${esc(P('Where the data came from', 'Откуда взялись данные'))}</span>${icon('chev', 'chev')}</summary>${kv(src)}</details>` : '') +
         (d.specs.length ? panel(P('Specifications', 'Спецификации'), openRows(d.specs.map(sp => ({ href: 'contract/' + specKey(sp), ic: 'spec', t1: P('Specification No. ', 'Спецификация №') + sp.number, st: UI.status('spec', sp.status), tone: toneOf(sp.status), e1: money(DEAL.specTotal(sp), cur) })))) : '');
     }
@@ -1637,10 +1692,12 @@
   function companiesList(){
     const acts = (LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`) +
       `<button type="button" class="btn btn-secondary" data-buyimp="1">${esc(P('Import your buyers', 'Загрузить своих покупателей'))}</button><input type="file" id="buyFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>`;
-    return secHead(secTitle('companies'), '', acts) +
+    const p = priv(), call = owner() ? `<button type="button" class="btn" data-start="partner">${esc(me().role === 'supplier' ? P('Invite a buyer', 'Пригласить покупателя') : P('Invite a supplier', 'Пригласить поставщика'))}</button>` : '';
+    const about = !p ? '' : p.owner_id === acting ? P('Your private workspace. Another company sees it only after you invite it.', 'Ваше отдельное пространство. Другая компания увидит его только по вашему приглашению.') : P(`Private workspace of ${short(p.owner_id)}. Other companies they invite do not see you.`, `Отдельное пространство компании «${short(p.owner_id)}». Другие приглашённые вас не видят.`);
+    return secHead(secTitle('companies'), about, call + acts) +
       openRows(W.companies.map(x => ({ href: 'companies/' + x.id, av: x.id, t1: short(x.id) + (x.id === acting ? P(', you', ', вы') : ''), st: UI.status('role', x.role), tone: 'off', t2: n(x.city || x.country), e1: n(x.reg) }))) +
-      myBuyersHtml() +
-      `<div class="below left"><button type="button" class="textlink" id="reset">${esc(P('Reset demo', 'Сбросить демо'))}</button></div>`;
+      partnersHtml() + myBuyersHtml() +
+      (p && !(owner() && (DL() || W.rfqs.length)) ? '' : `<div class="below left"><button type="button" class="textlink" id="reset">${esc(p ? P('Clear requests, the deal and messages', 'Убрать запросы, сделку и сообщения') : P('Reset demo', 'Сбросить демо'))}</button></div>`);
   }
   const productRow = p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: `${P('min. order ', 'мин. партия ')}${num(p.moq)} ${n(p.unit)}`, e1: `${money(p.price, p.currency)}`, e2: P('per ', 'за ') + n(p.unit) });
   function catalogList(){
@@ -1702,6 +1759,7 @@
     const supLink = (W.bank_links || {})[d.parties.supplier_id];
     const bankHead = (tone, text, side) => `<section class="panel bankp"><div class="bank-h">${tile('bank', tone)}<div class="main"><h2 class="h2 ptitle">${esc(P('Bank statement', 'Выписка банка'))}</h2><p class="small">${esc(text)}</p></div>${side || ''}</div>`;
     if (role !== 'supplier') return bankHead(supLink ? 'ok' : '', supLink ? P(`Your transfer is matched by itself once it reaches the supplier's account ${supLink.iban}.`, `Ваш перевод засчитается сам, когда поступит на счёт поставщика ${supLink.iban}.`) : P('The supplier confirms payments by hand for now.', 'Поставщик пока подтверждает поступления вручную.')) + '</section>';
+    if (!link && priv()) return bankHead('', P('Confirm payments by hand here. The statement check works only in the demo for now.', 'Здесь поступления подтверждаются вручную. Сверка по выписке пока работает только в демо.')) + '</section>';
     if (!link) return bankHead('', P('Connect it and payments are confirmed from the statement, not by hand. TWH can only read it.', 'Подключите выписку, и оплаты будут подтверждаться по ней, а не вручную. TWH может только читать.'), `<button type="button" class="btn btn-secondary" data-start="bank">${esc(P('Connect bank', 'Подключить выписку'))}</button>`) + '</section>';
     const st = (W.bank_statements || {})[acting];
     const meta = `${BANK.BANKS[link.bank].short}, ${link.iban}, ${link.mode === 'sandbox' ? P('sandbox data', 'песочница') : P('live', 'рабочий режим')}` + (st ? P(`. Last checked ${when(st.fetched_at)}.`, `. Последний запрос: ${when(st.fetched_at)}.`) : '');
@@ -1813,9 +1871,10 @@
     prune(pane);
     toNewest(pane);
     pane.querySelectorAll('[data-rmmember]').forEach(b => UI.twice(b, UI.t('again'), async () => { const r = await API.removeMember(b.dataset.rmmember); if (!r.ok) UI.toast(apiError(r), true); loadTeam(); }));
+    pane.querySelectorAll('[data-rmpartner]').forEach(b => UI.twice(b, UI.t('again'), async () => { const id = b.dataset.rmpartner, r = await API.dropPartner(id); if (!r.ok) UI.toast(apiError(r), true); else if (lastPartner && lastPartner.id === id) lastPartner = null; loadPartners(); }));
     pane.querySelectorAll('[data-reject]').forEach(b => UI.twice(b, UI.t('again'), () => { const id = chosenOffer(); if (run('rejectOffer', { offer_id: id }, P('Offer rejected', 'Предложение отклонено'))) finish(-1); }));
     pane.querySelectorAll('[data-close]').forEach(b => UI.twice(b, UI.t('again'), () => { if (submitting([mine('pick:'), mine('offer')], () => run('closeRFQ', { rfq_id: b.dataset.close }, P('Request closed', 'Запрос закрыт')))) finish(-1); }));
-    UI.twice(pane.querySelector('#reset'), P('Click again to reset', 'Нажмите ещё раз'), resetDemo);
+    UI.twice(pane.querySelector('#reset'), priv() ? P('This clears them for everyone here. Click again', 'Уберётся у всех участников. Нажмите ещё раз') : P('Click again to reset', 'Нажмите ещё раз'), resetDemo);
     if (focus) UI.focusFirst(pane, focus === 'force');
     save();
   }
@@ -1927,6 +1986,10 @@
       not_allowed: ['Your role cannot do this.', 'У вашей роли нет прав на это действие.'],
       demo_team: ['Demo companies cannot invite people', 'Демо-компании не могут приглашать людей'],
       team_full: ['The team is full', 'В команде нет свободных мест'],
+      too_many: ['Too many wrong passwords. Try again in 15 minutes.', 'Слишком много неверных паролей. Попробуйте через 15 минут.'],
+      invite_email: ['Use the email the invite was sent to', 'Нужен e-mail, на который выслано приглашение'],
+      company_missing: ['Enter the company name', 'Введите наименование компании'],
+      no_workspace: ['This workspace is gone', 'Этого пространства больше нет'],
       busy: ['The server is busy. Try again.', 'Сервер занят, попробуйте ещё раз.']
     };
     if (M[e]) return P(M[e][0], M[e][1]);
@@ -1950,9 +2013,10 @@
     const el = $('stage').querySelector('.pane:not(.leaving) #a_pass');
     const pass = el ? el.value : secret.pass;
     if (pass.length < 8) { UI.toast(apiError({ status: 400, body: { error: 'weak_password' } }), true); return; }
-    const r = await API.signup({ email: String(val('a_email', val('g_email', ''))).trim(), password: pass, name: String(val('a_name', '')).trim(), company: p });
+    const r = await API.signup(Object.assign({ email: String(val('a_email', val('g_email', ''))).trim(), password: pass, name: String(val('a_name', '')).trim(), company: p },
+      invite && invite.kind === 'company' ? { email: invite.email, invite: invite.token } : {}));
     if (!r.ok) { UI.toast(apiError(r), true); return; }
-    secret.pass = ''; forgetGuest();
+    secret.pass = ''; forgetGuest(); dropInvite();
     await enter(r.body.account, { version: r.body.version, data: r.body.data });
     UI.toast(P(`Account created. You are signed in as ${short(acting)}`, `Аккаунт создан. Вы вошли как «${short(acting)}»`));
   }
@@ -1977,7 +2041,7 @@
     }
     account = acc; acting = acc.company_id;
     W = ws.data; version = ws.version;
-    rescue = null; unsaved = false; queue = []; team = null; lastInvite = null;
+    rescue = null; unsaved = false; queue = []; team = null; lastInvite = null; partners = null; lastPartner = null;
     loadMine();
     if (authFlow()) ui = { screen: 'home' };
     placeFromUrl();
@@ -1987,7 +2051,7 @@
   }
   function signedOut(expired){
     stopPoll(); API.token.del();
-    account = null; W = null; acting = null; version = 0; rescue = null; unsaved = false; queue = []; team = null; lastInvite = null;
+    account = null; W = null; acting = null; version = 0; rescue = null; unsaved = false; queue = []; team = null; lastInvite = null; partners = null; lastPartner = null;
     loadMine();
     ui = { screen: 'flow', flow: 'signin', step: 0 };
     // the next account starts from its own saved place, not from this one's address
@@ -2105,7 +2169,7 @@
     W = r.body.data; version = r.body.version;
     if (r.body.account) { account = r.body.account; acting = account.company_id; }
     basket = []; drafts = {}; ui = { screen: 'home' };
-    render(-1); UI.toast(P('Demo reset', 'Демо сброшено'));
+    render(-1); UI.toast(priv() ? P('Cleared. Companies and the catalog are still here.', 'Убрано. Компании и каталог на месте.') : P('Demo reset', 'Демо сброшено'));
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
 
@@ -2206,6 +2270,10 @@
       '<p>One deal between a food producer in Kazakhstan and a buyer in Uzbekistan, from the request to delivery.</p><p>Each browser tab is one company. Open a second tab as the other side to watch both. Demo companies need no password, and all data is made up.</p>',
       '<p>Одна сделка между производителем из Казахстана и покупателем из Узбекистана, от запроса до доставки.</p><p>Каждая вкладка браузера это одна компания. Откройте вторую вкладку за другую сторону, чтобы видеть обе. Демо-компаниям не нужен пароль, все данные вымышлены.</p>'
     ],
+    introPrivate: [
+      '<p>This is a private workspace. Only its owner and the companies they invited can open it, and an invited company sees only itself and the owner.</p><p>There is one deal at a time. TWH sends no emails, so pass the invite links on yourself.</p>',
+      '<p>Это отдельное пространство. Его открывают только владелец и приглашённые им компании, и приглашённая компания видит только себя и владельца.</p><p>Сделка пока одна за раз. Писем TWH не отправляет, ссылки-приглашения передавайте сами.</p>'
+    ],
     introText: [
       '<p>One deal between a food producer in Kazakhstan and a buyer in Uzbekistan, from the request to delivery.</p><p>Switch companies in the header to see each side. All data is made up and stays in this browser.</p>',
       '<p>Одна сделка между производителем из Казахстана и покупателем из Узбекистана, от запроса до доставки.</p><p>Переключайте компании в шапке, чтобы увидеть каждую сторону. Все данные вымышлены и хранятся в этом браузере.</p>'
@@ -2216,7 +2284,7 @@
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = UI.t(el.dataset.t); });
     $('btn-help').setAttribute('aria-label', UI.t('help'));
     $('introTitle').textContent = UI.t('introTitle');
-    $('introText').innerHTML = UI.t(LIVE.on ? 'introLive' : 'introText');
+    $('introText').innerHTML = UI.t(LIVE.on ? (priv() ? 'introPrivate' : 'introLive') : 'introText');
     $('introOk').textContent = UI.t('gotIt');
     $('sheetDocx').textContent = UI.t('docx');
     $('signOut').textContent = P('Sign out', 'Выйти');
@@ -2236,12 +2304,14 @@
     const inv = /^#invite=([\w-]{20,200})$/.exec(location.hash);
     if (inv) {
       // an invite link signs in as the new person, whoever this tab was before
-      try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
       API.inviteInfo(inv[1]).then(r => {
-        if (!r.ok) { UI.toast(apiError(r), true); begin(p); return; }
+        if (!r.ok) { dropInvite(); UI.toast(apiError(r), true); begin(p); return; }
         API.token.del(); account = null; LIVE.ready = true;
         invite = Object.assign({ token: inv[1] }, r.body.invite);
-        loadMine(); ui = { screen: 'flow', flow: 'join', step: 0 };
+        loadMine();
+        if (invite.kind === 'company') { if (!val('g_name', '')) drafts.g_name = invite.company_name; if (!val('g_email', '')) drafts.g_email = invite.email; }
+        else dropHash();
+        ui = { screen: 'flow', flow: invite.kind === 'company' ? 'signup' : 'join', step: 0 };
         texts(); render(0);
       });
       return;

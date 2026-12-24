@@ -15,7 +15,7 @@ module.exports = L.route({
     if (!L.UUID_RE.test(id)) throw new L.ApiError(400, 'bad_id');
     if (!L.CMD.has(name)) throw new L.ApiError(400, 'unknown_command');
     const refuse = async (status, code, message) => {
-      const cur = await L.ensureSeeded();
+      const cur = await L.loadWorkspace(s.wsId);
       throw new L.ApiError(status, code, { message, version: cur.version, data: L.viewFor(cur.data, s.account) });
     };
     if (!L.CMD.allowed(s.account.member_role, name)) await refuse(403, 'not_allowed', '');
@@ -23,7 +23,7 @@ module.exports = L.route({
     const ctx = { company_id: s.account.company_id, member_role: s.account.member_role, user: { id: s.account.id, name: s.account.name } };
     let ws;
     try {
-      ws = await L.updateWorkspace(w => {
+      ws = await L.updateWorkspace(s.wsId, w => {
         if ((w.cmds || []).includes(key)) return w;
         const out = L.CMD.run(w, ctx, name, b.args, L.nowIso());
         return out === w ? w : Object.assign({}, out, { cmds: (w.cmds || []).concat(key).slice(-KEEP_IDS) });

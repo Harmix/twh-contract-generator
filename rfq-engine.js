@@ -165,6 +165,22 @@ function createWorkspace(seed, now) {
   return w;
 }
 
+/* Отдельное пространство: в нём одна компания-владелец и те, кого она пригласила. Владельца ставит сервер. */
+function createPrivate() {
+  return { v: 4, seq: { co: 0, prod: 0, rfq: 0, offer: 0, evt: 0 }, companies: [], catalog: [], rfqs: [], offers: [], deal: null, events: [], private: { owner_id: '' } };
+}
+/* Убрать запросы, предложения, сделку и переписку. Компании и каталог остаются, счётчики тоже:
+   номер договора не должен повториться. */
+function clearDeals(state, actorId, now) {
+  const w = clone(state);
+  if (!w.private || w.private.owner_id !== actorId) fail('Очистить пространство может только компания, которой оно принадлежит.');
+  Object.assign(w, { rfqs: [], offers: [], deal: null, reviews: [], messages: [], bank_links: {}, bank_statements: {} });
+  w.events = w.events.filter(e => ['COMPANY_REGISTERED', 'PRODUCT_PUBLISHED'].includes(e.type));
+  log(w, actorId, 'WORKSPACE_CLEARED', 'TWH', 'Запросы, предложения, сделка и сообщения убраны', now);
+  return w;
+}
+const oneDeal = w => fail(w.private ? 'В этом пространстве уже есть сделка. Чтобы начать новую, его владелец убирает прежнюю в разделе «Компании».' : 'В демо одна сделка. Сбросьте демо, чтобы начать новую.');
+
 /* ---------- подбор поставщиков ---------- */
 const hsDigits = v => String(v || '').replace(/\D/g, '');
 const hsMatch = (productHs, lineHs) => { const a = hsDigits(productHs), b = hsDigits(lineHs); return !!a && !!b && (a.startsWith(b) || b.startsWith(a)); };
@@ -237,7 +253,7 @@ function matchSuppliers(w, rfq, now) {
 function createRFQ(state, actorId, args, now) {
   const w = clone(state);
   const buyer = needCompany(w, actorId, 'buyer', 'Создание RFQ');
-  if (w.deal || w.deal_busy) fail('В демо одна сделка. Сбросьте демо, чтобы начать новую.');
+  if (w.deal || w.deal_busy) oneDeal(w);
   if (w.rfqs.some(r => r.buyer_id === buyer.id && ['DRAFT', 'SENT'].includes(r.status))) fail('У вас уже есть открытый RFQ. Завершите или закройте его.');
   const lines = (args.lines || []).filter(l => Number(l.qty) > 0).map(l => {
     const hs = String(l.hs || '').trim();
@@ -499,6 +515,8 @@ const bankPending = d => d.payments.filter(p => !p.release_on && p.invoice_id &&
 function connectBank(state, actorId, args, now) {
   const w = clone(state);
   const c = company(w, actorId) || fail('Сначала выберите компанию.');
+  // выписка пока учебная: в настоящей сделке она подтвердила бы деньги, которые не пришли
+  if (w.private) fail('Выписка банка пока работает только в демо. Поступление подтвердите вручную.');
   const bank = (args && args.bank) || 'alatau';
   if (!MB.BANKS[bank]) fail('Этот банк пока не поддерживается.');
   const iban = String((args && args.iban) || c.iban || '').replace(/\s/g, '').toUpperCase();
@@ -565,7 +583,7 @@ function nextActions(w, actorId) {
       if (link && pending.length) {
         acts = acts.filter(a => a.kind !== 'confirm_payment' && !(a.kind === 'wait' && /поступлени|оплат/i.test(a.text)));
         acts.unshift({ kind: 'bank_sync', text: `Проверить выписку ${MB.BANKS[link.bank].short}: ждём ${pending.length} ${pending.length === 1 ? 'платёж' : 'платежа'} (${pending.map(p => p.ref).join(', ')})` });
-      } else if (!link && pending.length) {
+      } else if (!link && pending.length && !w.private) {
         acts.push({ kind: 'bank_connect', text: 'Подключите Business API банка, и поступления будут подтверждаться по выписке сами' });
       }
     }
@@ -608,7 +626,7 @@ function actorName(w, actor) {
 
 const MARKET = {
   ROLE_RU, RFQ_STATUS_RU, RECIPIENT_STATUS_RU, OFFER_STATUS_RU, COMPLIANCE, WEIGHTS,
-  createWorkspace, registerCompany, validateCompany, addProduct,
+  createWorkspace, createPrivate, clearDeals, registerCompany, validateCompany, addProduct,
   createRFQ, sendRFQ, closeRFQ, declineRFQ, matchSuppliers, scoreSupplier, defaultDocuments,
   submitOffer, rejectOffer, compareOffers, acceptOffer,
   dealRole, dealCmd, approveContract, connectBank, disconnectBank, bankSync, contractSources, nextActions, timeline, actorName, company

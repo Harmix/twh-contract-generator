@@ -1,6 +1,7 @@
 /* Серверные функции по HTTP поверх Postgres в памяти: вход, права, приглашения, видимость.
  * Запуск: node verify-api.mjs */
 import { randomUUID } from 'crypto';
+import { readFileSync } from 'fs';
 import { createRequire } from 'module';
 import { startServer } from './dev-server.mjs';
 const { dbUrl } = createRequire(import.meta.url)('./db/url.js');
@@ -20,6 +21,10 @@ const U = 'postgresql://u:p@h.neon.tech/neondb?sslmode=require';
 ok('прод берёт основную базу', dbUrl({ DATABASE_URL: U, VERCEL_ENV: 'production' }) === U);
 ok('превью берёт twh_preview', dbUrl({ DATABASE_URL: U, VERCEL_ENV: 'preview' }) === U.replace('/neondb', '/twh_preview'));
 ok('без адреса пусто', dbUrl({ VERCEL_ENV: 'preview' }) === '');
+
+group('Страница');
+const page = readFileSync(new URL('./deal/index.html', import.meta.url), 'utf8');
+ok('имена браузера не заняты: иначе ломаются адрес и кнопка «Назад»', !/\b(?:const|let|var|function)\s+(?:history|location|document|navigator|localStorage|sessionStorage|fetch|crypto)\b/.test(page));
 
 group('Демо-вход');
 const demo = (await api('GET', '/api/auth/demo')).body.accounts;
@@ -94,15 +99,104 @@ ok('ссылка работает один раз', (await api('POST', '/api/aut
 ok('юрист не приглашает', (await api('POST', '/api/team', mate, { name: 'Б', email: 'b@b.kz', member_role: 'admin' })).status === 403);
 ok('чужой адрес занять нельзя', (await api('POST', '/api/team', boss, { name: 'Б', email: 'law@test-co.kz', member_role: 'admin' })).status === 409);
 ok('юрист не сбрасывает демо', (await api('POST', '/api/workspace/reset', mate, {})).status === 403);
-r = await api('POST', '/api/workspace/reset', boss, {});
-ok('сброс вернул компанию и отдал только своё', r.status === 200 && !!r.body.account.company_id && r.body.data.rfqs.length === 0, r.body.error);
-ok('после сброса коллега в той же компании', (await api('GET', '/api/me', mate)).body.account.company_id === r.body.account.company_id);
-ok('демо-юрист тоже на месте', (await api('GET', '/api/me', law2)).body.account.company_id === 'co1');
+ok('коллега в том же пространстве', (await api('GET', '/api/workspace', mate)).body.data.companies.length === 1);
 const team = (await api('GET', '/api/team', boss)).body.members;
 ok('в команде двое', team.length === 2 && team.every(m => m.joined), team);
 ok('хозяина убрать нельзя', (await api('DELETE', '/api/team?id=' + team.find(m => m.you).id, boss)).status === 400);
 ok('коллегу убрать можно', (await api('DELETE', '/api/team?id=' + team.find(m => !m.you).id, boss)).status === 200);
 ok('и он сразу вышел', (await api('GET', '/api/me', mate)).status === 401);
+
+group('Отдельное пространство');
+const see = async t => (await api('GET', '/api/workspace', t)).body.data;
+const wsOf = async email => (await S.query('select workspace_id from twh_demo_accounts where email = $1', [email]))[0].workspace_id;
+let P = await see(boss);
+ok('новая компания одна, демо в нём нет', P.companies.length === 1 && P.catalog.length === 0 && P.private.owner_id === P.companies[0].id, P.companies);
+ok('в общем демо новой компании нет', !JSON.stringify(await see(sup)).includes('ТОО «Тест»') && await wsOf('boss@test-co.kz') !== 'main');
+r = await api('POST', '/api/auth/signup', null, { email: 'other@other.kz', password: 'pass-word-1', name: 'Чужой', company: Object.assign({}, company, { name: 'ТОО «Чужой завод»' }) });
+const other = r.body.token;
+ok('тот же БИН в другом пространстве не мешает и не выдаёт', r.status === 201 && r.body.data.companies.length === 1, r.body);
+ok('номера компаний совпали, данные нет', r.body.account.company_id === P.companies[0].id && !JSON.stringify(await see(other)).includes('ТОО «Тест»'));
+await cmd(boss, 'addProduct', { name: 'Вафли тестовые', hs: '1905.32', price: 2, unit: 'кг', moq: 100, shelf_life_months: 9 });
+ok('товар виден только в своём пространстве', (await see(boss)).catalog.length === 1 && (await see(other)).catalog.length === 0 && !JSON.stringify(await see(buy)).includes('тестовые'));
+ok('подменить пространство в запросе нельзя', (await api('POST', '/api/command', other, { id: randomUUID(), name: 'addProduct', workspace_id: await wsOf('boss@test-co.kz'), args: { name: 'Чужое', hs: '1905.32', price: 2, unit: 'кг' } })).status === 200 && (await see(boss)).catalog.length === 1);
+
+const call = (t, email, company_name) => api('POST', '/api/partners', t, { email, company_name });
+ok('в общем демо компании не приглашают', (await call(sup, 'x@x.lv', 'SIA X')).status === 403 && (await api('GET', '/api/partners', sup)).status === 403);
+ok('без входа 401', (await call(null, 'x@x.lv', 'SIA X')).status === 401);
+ok('занятый e-mail', (await call(boss, 'other@other.kz', 'SIA X')).status === 409);
+r = await call(boss, 'buy@riga.lv', 'SIA Riga');
+const old = r.body.token;
+ok('поставщик приглашает покупателя', r.status === 201 && r.body.invite.role === 'buyer' && !('token_hash' in r.body.invite), r.body);
+const pt = (await call(boss, 'buy@riga.lv', 'SIA Riga')).body.token;
+ok('новая ссылка отменяет старую', (await api('POST', '/api/auth/invite', null, { token: old })).status === 404);
+r = await api('POST', '/api/auth/invite', null, { token: pt });
+ok('по ссылке видно, кто зовёт', r.body.invite.kind === 'company' && r.body.invite.from === 'ТОО «Тест»' && r.body.invite.email === 'buy@riga.lv', r.body);
+ok('как ссылка для коллеги она не работает', (await api('POST', '/api/auth/invite', null, { token: pt, password: 'pass-word-9' })).status === 404);
+const riga = { role: 'supplier', name: 'SIA Riga', country: 'Латвия', reg: 'LV40000000001', email: 'buy@riga.lv' };
+const join = (token, email, company) => api('POST', '/api/auth/signup', null, { email, password: 'pass-word-5', name: 'Покупатель', company, invite: token });
+ok('с другим e-mail нельзя', (await join(pt, 'evil@evil.kz', riga)).body.error === 'invite_email');
+ok('неизвестная ссылка не создаёт пространство', (await join('x'.repeat(43), 'evil@evil.kz', riga)).status === 404);
+const two = await Promise.all([join(pt, 'buy@riga.lv', riga), join(pt, 'buy@riga.lv', riga)]);
+ok('ссылка срабатывает один раз', two.map(x => x.status).filter(x => x === 201).length === 1, two.map(x => x.body.error));
+r = two.find(x => x.status === 201);
+const lv = r.body.token;
+ok('роль берётся из приглашения', r.body.data.companies.find(c => c.id === r.body.account.company_id).role === 'buyer');
+ok('оба в одном пространстве, каталог виден', r.body.data.companies.length === 2 && r.body.data.catalog.length === 1);
+ok('реквизиты до сделки скрыты', r.body.data.companies.find(c => c.role === 'supplier').iban === '');
+const p2 = (await call(boss, 'buy@ulan.mn', 'ULAN LLC')).body.token;
+r = await join(p2, 'buy@ulan.mn', { name: 'ULAN LLC', country: 'Другая', reg: 'MN1234567', email: 'buy@ulan.mn' });
+const mn = r.body.token;
+ok('покупатели друг друга не видят', r.body.data.companies.length === 2 && !JSON.stringify(await see(lv)).includes('ULAN') && !JSON.stringify(await see(mn)).includes('Riga'), r.body.data);
+ok('владелец видит всех', (await see(boss)).companies.length === 3);
+ok('приглашённый сам никого не зовёт и не чистит', (await call(lv, 'z@z.kz', 'ZZZ')).status === 403 && (await api('POST', '/api/workspace/reset', lv, {})).status === 403);
+r = await call(boss, 'late@late.lv', 'SIA Late');
+ok('чужое приглашение не отменить', (await api('DELETE', '/api/partners?id=' + r.body.invite.id, other)).status === 404);
+ok('своё отменяется, ссылка гаснет', (await api('DELETE', '/api/partners?id=' + r.body.invite.id, boss)).status === 200 && (await api('POST', '/api/auth/invite', null, { token: r.body.token })).status === 404);
+await call(boss, 'old@old.lv', 'SIA Old');
+await S.query("update twh_company_invites set expires_at = now() - interval '1 day' where email = 'old@old.lv'");
+ok('просроченное не показывается', (await api('GET', '/api/partners', boss)).body.invites.length === 0);
+
+await cmd(lv, 'createRFQ', Object.assign({}, args, { route: 'OTHER', incoterms: 'FCA', currency: 'EUR', payment_preset: 'prepay_100', delivery_place: 'Тараз' }));
+r = await cmd(lv, 'sendRFQ', { rfq_id: 'rfq1', supplier_ids: [P.companies[0].id] });
+ok('запрос ушёл владельцу', r.status === 200, r.body.message);
+r = await cmd(boss, 'submitOffer', { rfq_id: 'rfq1', prices: [2.5], lead_time_days: 10 });
+ok('предложение отправлено', r.status === 200, r.body.message);
+r = await cmd(lv, 'acceptOffer', { offer_id: r.body.data.offers[0].id });
+ok('сделка в отдельном пространстве', r.status === 200 && !!r.body.data.deal, r.body.message);
+const num1 = r.body.data.deal.contract.number;
+ok('третий покупатель сделку не видит', (await see(mn)).deal === null && !JSON.stringify(await see(mn)).includes('RFQ-'));
+r = await cmd(mn, 'createRFQ', args);
+ok('вторая сделка пока нельзя, без слова «демо»', r.status === 400 && /пространстве/.test(r.body.message), r.body.message);
+r = await cmd(boss, 'connectBank', { bank: 'alatau' });
+ok('учебная выписка в настоящей сделке закрыта', r.status === 400 && /вручную/.test(r.body.message), r.body.message);
+
+const demoBefore = (await api('GET', '/api/workspace', buy)).body.version;
+r = await api('POST', '/api/workspace/reset', boss, {});
+ok('очистка: сделки нет, компании и каталог на месте', r.status === 200 && r.body.data.deal === null && r.body.data.rfqs.length === 0 && r.body.data.companies.length === 3 && r.body.data.catalog.length === 1, r.body);
+const arch = await S.query('select workspace_id, data from twh_workspace_archive');
+ok('перед очисткой сохранена копия', arch.length === 1 && arch[0].data.deal.contract.number === num1 && arch[0].workspace_id === await wsOf('boss@test-co.kz'));
+ok('общее демо не тронуто', (await api('GET', '/api/workspace', buy)).body.version === demoBefore);
+await cmd(lv, 'createRFQ', Object.assign({}, args, { route: 'OTHER' }));
+ok('номера после очистки не повторяются', (await see(lv)).rfqs[0].id === 'rfq2');
+
+group('Сброс общего демо');
+await S.query(`insert into twh_demo_accounts (email, name, company, pass_hash, member_role) select 'early@early.kz', 'Ранний', company || '{"email":"early@early.kz","reg":"990140009999"}'::jsonb, pass_hash, 'admin' from twh_demo_accounts where email = 'boss@test-co.kz'`);
+const early = (await api('POST', '/api/auth/login', null, { email: 'early@early.kz', password: 'pass-word-1' })).body.token;
+const privBefore = (await api('GET', '/api/workspace', boss)).body.version;
+r = await api('POST', '/api/workspace/reset', buy, {});
+ok('сброс вернул демо и ранний аккаунт в нём', r.status === 200 && r.body.data.rfqs.length === 0 && r.body.data.companies.length === 5, r.body.error);
+ok('ранний аккаунт со своей компанией', !!(await api('GET', '/api/me', early)).body.account.company_id);
+ok('демо-юрист тоже на месте', (await api('GET', '/api/me', law2)).body.account.company_id === 'co1');
+ok('отдельные пространства сброс не трогает', (await api('GET', '/api/workspace', boss)).body.version === privBefore && (await api('GET', '/api/me', boss)).body.account.company_id === P.companies[0].id);
+
+group('Подбор пароля');
+const enterAs = pw => api('POST', '/api/auth/login', null, { email: 'other@other.kz', password: pw });
+for (let k = 0; k < 9; k++) await enterAs('wrong-' + k);
+ok('девять ошибок, верный пароль ещё подходит', (await enterAs('pass-word-1')).status === 200);
+for (let k = 0; k < 10; k++) await enterAs('wrong-' + k);
+ok('после десяти подряд пауза', (await enterAs('pass-word-1')).status === 429);
+await S.query("update twh_demo_accounts set fail_at = now() - interval '16 minutes' where email = 'other@other.kz'");
+ok('через 15 минут вход снова открыт', (await enterAs('pass-word-1')).status === 200);
 
 await S.close();
 console.log(`\n${pass} пройдено, ${bad} провалено`);

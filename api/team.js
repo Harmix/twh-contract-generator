@@ -40,8 +40,8 @@ module.exports = L.route({
     if (again && !again.open) throw new L.ApiError(409, 'email_taken');
     if (!again && team.length >= MAX_TEAM) throw new L.ApiError(400, 'team_full');
     // one statement: insert, or refresh an invite of this same team that nobody accepted yet
-    const rows = await L.q(`insert into twh_demo_accounts (email, name, company_id, company, is_demo, member_role, owner_id)
-      select $1, $2, o.company_id, '{}'::jsonb, false, $3, o.id from twh_demo_accounts o where o.id = $4
+    const rows = await L.q(`insert into twh_demo_accounts (email, name, company_id, company, is_demo, member_role, owner_id, workspace_id)
+      select $1, $2, o.company_id, '{}'::jsonb, false, $3, o.id, o.workspace_id from twh_demo_accounts o where o.id = $4
       on conflict (email) do update set name = excluded.name, member_role = excluded.member_role
         where twh_demo_accounts.owner_id = $4 and twh_demo_accounts.pass_hash is null
       returning id, name, email, member_role`, [email, name, role, s.ownerId]);

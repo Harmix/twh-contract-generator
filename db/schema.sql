@@ -110,3 +110,32 @@ create table if not exists twh_demo_invites (
   created_at  timestamptz not null default now(),
   expires_at  timestamptz not null default now() + interval '7 days'
 );
+
+-- Отдельные пространства (0.10). 'main' это общее демо. Каждая новая регистрация получает своё
+-- пространство ('ws_...'), вторая сторона попадает в него только по приглашению.
+-- fail_count, fail_at: неверные пароли подряд.
+alter table twh_demo_accounts add column if not exists workspace_id text not null default 'main';
+alter table twh_demo_accounts add column if not exists fail_count int not null default 0;
+alter table twh_demo_accounts add column if not exists fail_at timestamptz;
+create index if not exists twh_demo_accounts_ws_idx on twh_demo_accounts(workspace_id);
+
+create table if not exists twh_company_invites (
+  id           uuid primary key default gen_random_uuid(),
+  token_hash   text not null unique,             -- sha256 от токена из ссылки, сам токен не хранится
+  workspace_id text not null references twh_demo_workspace(id) on delete cascade,
+  email        text not null check (email = lower(email)),
+  company_name text not null default '',
+  role         text not null check (role in ('supplier', 'buyer')),
+  created_at   timestamptz not null default now(),
+  expires_at   timestamptz not null default now() + interval '7 days',
+  unique (workspace_id, email)
+);
+
+-- Копия пространства перед очисткой: случайную очистку можно вернуть вручную.
+create table if not exists twh_workspace_archive (
+  id           bigserial primary key,
+  workspace_id text not null,
+  version      int  not null,
+  data         jsonb not null,
+  archived_at  timestamptz not null default now()
+);

@@ -4,13 +4,14 @@
  * Trust model: the server runs every command itself (api/command.js) for the company and the
  * role stored with the account, and sends each company only what commands.js view() allows.
  * The browser never sends a workspace, only a command name and its arguments.
- * Still a demo in one way: all accounts share one workspace and anyone signed in who is not
- * a lawyer can reset it, so real company data does not belong here yet.
+ * Workspaces: 'main' is the shared demo with made up companies, which a demo account can reset.
+ * Everyone who signs up gets a private workspace of their own; another company gets into it only
+ * through an invite (api/partners.js). The workspace comes from the session, never from the request.
  * Passwords are hashed with scrypt and a random salt per user. Sessions are random tokens
  * that live in one browser tab (sessionStorage) and come back as "Authorization: Bearer";
  * the database keeps only their sha256.
  *
- * Only the twh_demo_* tables are read or written here. */
+ * Only the twh_* tables are read or written here. */
 const crypto = require('crypto');
 const DEAL = require('../deal-engine.js');
 const MARKET = require('../rfq-engine.js');
@@ -138,10 +139,10 @@ const publicAccount = r => ({ id: r.id, email: r.email, name: r.name || '', comp
 async function session(req) {
   const token = bearer(req);
   if (!token) return null;
-  const rows = await q(`select a.id, a.email, a.name, a.company_id, a.is_demo, a.member_role, a.owner_id
+  const rows = await q(`select a.id, a.email, a.name, a.company_id, a.is_demo, a.member_role, a.owner_id, a.workspace_id
                         from twh_demo_sessions s join twh_demo_accounts a on a.id = s.account_id
                         where s.token_hash = $1 and s.expires_at > now()`, [sha256(token)]);
-  return rows[0] ? { account: publicAccount(rows[0]), ownerId: rows[0].owner_id || rows[0].id, tokenHash: sha256(token) } : null;
+  return rows[0] ? { account: publicAccount(rows[0]), ownerId: rows[0].owner_id || rows[0].id, wsId: rows[0].workspace_id, tokenHash: sha256(token) } : null;
 }
 async function needSession(req) {
   const s = await session(req);
@@ -149,7 +150,15 @@ async function needSession(req) {
   return s;
 }
 
-/* ---------- the shared workspace ---------- */
+/* The admin of the company that owns this private workspace. */
+async function needOwner(req) {
+  const s = await needSession(req);
+  const ws = await loadWorkspace(s.wsId);
+  if (!ws.data.private || ws.data.private.owner_id !== s.account.company_id || s.account.member_role !== 'admin') throw new ApiError(403, 'not_allowed');
+  return { s, ws };
+}
+
+/* ---------- workspaces ---------- */
 const nowIso = () => new Date().toISOString();
 function demoEmail(c) {
   const host = String(c.email || '').split('@')[1] || 'company';
@@ -163,23 +172,30 @@ const insertDemo = accs => q(`insert into twh_demo_accounts (email, name, compan
   select x.email, x.name, x.company_id, x.company, true, x.member_role
   from jsonb_to_recordset($1::jsonb) as x(email text, name text, company_id text, company jsonb, member_role text)
   on conflict (email) do nothing`, [JSON.stringify(accs)]);
-async function readWorkspace() {
-  const r = await q('select version, data from twh_demo_workspace where id = $1', [WS_ID]);
+async function readWorkspace(id) {
+  const r = await q('select version, data from twh_demo_workspace where id = $1', [id]);
   return r[0] ? { version: Number(r[0].version), data: r[0].data } : null;
 }
-async function readVersion() {
-  const r = await q('select version from twh_demo_workspace where id = $1', [WS_ID]);
+async function readVersion(id) {
+  const r = await q('select version from twh_demo_workspace where id = $1', [id]);
   return r[0] ? Number(r[0].version) : null;
 }
 /* First use: the workspace from the same SEED the page uses, and one demo account per
    seed company (no password). Safe to race: both inserts skip rows that already exist. */
 async function ensureSeeded() {
-  const cur = await readWorkspace();
+  const cur = await readWorkspace(WS_ID);
   if (cur) return cur;
   const W = MARKET.createWorkspace(SEED, nowIso());
   await q(`insert into twh_demo_workspace (id, version, data) values ($1, 1, $2::jsonb) on conflict (id) do nothing`, [WS_ID, JSON.stringify(W)]);
   await insertDemo(demoAccounts().map(a => Object.assign(a, { company_id: W.companies[a.i].id })));
-  return readWorkspace();
+  return readWorkspace(WS_ID);
+}
+/* The demo is made on first use; a private workspace is made at sign-up and must be there. */
+async function loadWorkspace(id) {
+  if (id === WS_ID) return ensureSeeded();
+  const ws = await readWorkspace(id);
+  if (!ws) throw new ApiError(404, 'no_workspace');
+  return ws;
 }
 /* After the seed changes (a renamed demo company gets a new demo email, a company gets a lawyer):
    add the missing demo accounts, linked to the company if it is in the workspace now, and unlink
@@ -193,13 +209,13 @@ async function syncDemoAccounts(W) {
 
 /* Run change(full workspace) and save the result, again from the newest version if someone saved
    first. change returns the new workspace, or the same object when there is nothing to save. */
-async function updateWorkspace(change) {
+async function updateWorkspace(id, change) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const cur = await ensureSeeded();
+    const cur = await loadWorkspace(id);
     const next = change(cur.data);
     if (next === cur.data) return cur;
     const rows = await q(`update twh_demo_workspace set version = version + 1, data = $1::jsonb, updated_at = now()
-                          where id = $2 and version = $3 returning version`, [JSON.stringify(next), WS_ID, cur.version]);
+                          where id = $2 and version = $3 returning version`, [JSON.stringify(next), id, cur.version]);
     if (rows.length) return { version: Number(rows[0].version), data: next };
   }
   throw new ApiError(409, 'busy');
@@ -225,7 +241,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 module.exports = {
   q, setQuery, dbReady, ApiError, send, route, query, readBody, sameOrigin,
-  hashPassword, verifyPassword, sha256, createSession, bearer, session, needSession, publicAccount,
-  readWorkspace, readVersion, ensureSeeded, syncDemoAccounts, demoAccounts, updateWorkspace, viewFor, cleanCompany, isDealError,
+  hashPassword, verifyPassword, sha256, createSession, bearer, session, needSession, needOwner, publicAccount,
+  readVersion, loadWorkspace, ensureSeeded, syncDemoAccounts, demoAccounts, updateWorkspace, viewFor, cleanCompany, isDealError,
   normEmail, EMAIL_RE, UUID_RE, nowIso, MARKET, CMD, SEED, WS_ID
 };

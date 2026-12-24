@@ -128,6 +128,10 @@ function view(full, companyId) {
   delete w.cmds;                                   // служебный список обработанных команд
   const role = CM.dealRole(w, companyId);
   const parties = role ? [w.deal.parties.supplier_id, w.deal.parties.buyer_id] : [companyId];
+  // отдельное пространство: приглашённая компания видит себя и владельца, но не других приглашённых
+  const seen = id => !w.private || companyId === w.private.owner_id || id === w.private.owner_id || id === companyId;
+  w.companies = w.companies.filter(c => seen(c.id));
+  w.catalog = w.catalog.filter(p => seen(p.supplier_id));
   w.companies = w.companies.map(c => parties.includes(c.id) || c.id === companyId ? c :
     Object.assign({ address: '', rep: '', basis: '', bank: '', iban: '', swift: '', email: '' }, Object.fromEntries(PUBLIC_COMPANY.filter(k => k in c).map(k => [k, c[k]]))));
 
@@ -150,7 +154,7 @@ function view(full, companyId) {
   const rfqByRef = new Map(w.rfqs.map(r => [r.ref, r])), offerRefs = new Set(w.offers.map(o => o.ref));
   w.events = w.events.filter(e => {
     if (e.actor === companyId) return true;
-    if (['WORKSPACE_CREATED', 'COMPANY_REGISTERED', 'PRODUCT_PUBLISHED'].includes(e.type)) return true;
+    if (['WORKSPACE_CREATED', 'COMPANY_REGISTERED', 'PRODUCT_PUBLISHED'].includes(e.type)) return e.actor === 'system' || seen(e.actor);
     if (e.type === 'BANK_STATEMENT') return role === 'supplier';
     if (offerRefs.has(e.ref)) return true;
     const r = rfqByRef.get(e.ref);

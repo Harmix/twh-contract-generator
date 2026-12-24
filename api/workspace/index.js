@@ -9,10 +9,10 @@ module.exports = L.route({
     const s = await L.needSession(req);
     const v = Number(L.query(req).get('v'));
     if (v) {
-      const cur = await L.readVersion();
+      const cur = await L.readVersion(s.wsId);
       if (cur === v) return { body: { version: cur, same: true, account: s.account } };
     }
-    const ws = await L.ensureSeeded();
+    const ws = await L.loadWorkspace(s.wsId);
     return { body: { version: ws.version, data: L.viewFor(ws.data, s.account), account: s.account } };
   }
 });

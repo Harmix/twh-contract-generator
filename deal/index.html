@@ -20,17 +20,18 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What happens in the TWH deal room?","acceptedAnswer":{"@type":"Answer","text":"One whole deal between a buyer in Uzbekistan and suppliers in Kazakhstan. The buyer picks products and sends a request for quotation, the system scores the suppliers that carry those products, a supplier sends an offer, and accepting it creates the contract and the first specification without typing anything twice."}},{"@type":"Question","name":"How are suppliers matched?","acceptedAnswer":{"@type":"Answer","text":"Each supplier gets a score out of 100 from six factors: whether it carries every item, the certificates the buyer asked for, lead time against the delivery date, catalog price against the target price, minimum order, and experience on the route. The buyer sees why each supplier got its score."}},{"@type":"Question","name":"How does the bank check work?","acceptedAnswer":{"@type":"Answer","text":"The supplier connects a bank statement in the format of Alatau City Bank's Business API. In the demo the statement is generated sandbox data. Incoming transfers are matched to invoices by account, currency, amount, payer and date, and TWH never holds or moves money."}},{"@type":"Question","name":"Is the data real?","acceptedAnswer":{"@type":"Answer","text":"No. All demo data is made up. Each browser tab signs in as one demo company or an account you create, so two tabs can show the buyer and the supplier side by side. Without the server the demo runs only in your browser."}}]}</script>
 <script src="../jszip.min.js?v=7"></script>
 <script src="../rules.js?v=8"></script>
-<script src="../engine.js?v=8"></script>
+<script src="../engine.js?v=9"></script>
 <script src="../docx.js?v=7"></script>
-<script src="../deal-engine.js?v=10"></script>
+<script src="../deal-engine.js?v=11"></script>
 <script src="../bank-alatau.js?v=9"></script>
-<script src="../rfq-engine.js?v=10"></script>
+<script src="../rfq-engine.js?v=11"></script>
 <script src="../team-engine.js?v=2"></script>
-<script src="../commands.js?v=2"></script>
-<script src="../ui.js?v=15"></script>
+<script src="../commands.js?v=3"></script>
+<script src="../ui.js?v=16"></script>
 <script src="../prefill.js?v=3"></script>
 <script src="../template-fill.js?v=1"></script>
-<script src="../buyers-import.js?v=1"></script>
+<script src="../buyers-import.js?v=2"></script>
+<script src="../price-import.js?v=1"></script>
 <script src="seed.js?v=5"></script>
 <script src="api.js?v=3"></script>
 <link rel="stylesheet" href="../ui.css?v=26">
@@ -54,6 +55,7 @@
 
 <div class="dock" id="dock" aria-hidden="true"><div class="dock-in"><span class="small" id="dockText"></span><button type="button" class="btn wide" id="dockGo"></button></div></div>
 
+<input type="file" id="priceFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-hidden="true" tabindex="-1">
 <div class="modal" id="intro" hidden role="dialog" aria-modal="false" aria-labelledby="introTitle"><div class="modal-box">
   <h2 id="introTitle"></h2>
   <div id="introText"></div>
@@ -560,7 +562,9 @@
   const presetList = () => RULES.payment_presets.map(p => [p.id, UI.preset(p.id)]);
   const roadInc = () => Object.keys(RULES.incoterms).filter(k => RULES.incoterms[k].road_ok).map(k => [k, k + ', ' + P(RULES.incoterms[k].name_en, RULES.incoterms[k].name_ru)]);
   const COUNTRIES = ['Казахстан', 'Узбекистан', 'Кыргызстан', 'Таджикистан', 'Армения', 'Латвия', 'Другая'];
-  const productLine = p => P(`${n(p.description)}. Min. order ${num(p.moq)} ${n(p.unit)}, keeps ${p.shelf_life_months || 0} months, ${n(p.standard)}`, `${n(p.description)}. Мин. партия ${num(p.moq)} ${n(p.unit)}, срок годности ${p.shelf_life_months || 0} мес., ${n(p.standard)}`);
+  const shelfText = p => p.shelf_life_days ? days(p.shelf_life_days) : p.shelf_life_months ? P(`${p.shelf_life_months} months`, `${p.shelf_life_months} мес.`) : '';
+  const productFacts = p => [n(p.description), p.moq ? P('min. order ', 'мин. партия ') + num(p.moq) + ' ' + n(p.unit) : '', p.pack && p.pack.per_box ? num(p.pack.per_box) + ' ' + n(p.unit) + P(' per box', ' в коробе') : '', shelfText(p) ? P('keeps ', 'срок годности ') + shelfText(p) : '', n(p.standard)].filter(Boolean).join(', ');
+  const productLine = p => { const t = productFacts(p); return t.charAt(0).toUpperCase() + t.slice(1); };
   const lineName = l => n(l.name);
   function docsFor(route, inc){
     if (ru()) return MARKET.defaultDocuments(route, inc).map(UI.clean);
@@ -720,9 +724,10 @@
           <label class="field"><span>${esc(P('Quantity, ', 'Количество, ') + n(l.unit))}</span><input type="number" step="any" inputmode="decimal" data-line="${i}" data-f="qty" value="${esc(l.qty)}"></label>
           <label class="field"><span>${esc(P('Target price, optional', 'Целевая цена, можно пропустить'))}</span><input type="number" step="any" inputmode="decimal" data-line="${i}" data-f="target_price" value="${esc(l.target_price || '')}"></label>
           <label class="field full"><span>${esc(P('Requirements, optional', 'Требования, можно пропустить'))}</span><input data-line="${i}" data-f="specification" value="${esc(l.specification || '')}"></label></div>`; };
+      const hit = p => (n(p.name) + ' ' + p.name).toLowerCase().includes(pickFind.trim().toLowerCase());
       const list = W.catalog.map(p => {
         const i = basket.findIndex(l => l.from_product === p.id);
-        return `<li class="${i >= 0 ? 'on stack' : ''}"><div class="main"><div class="t1">${esc(n(p.name))}</div><div class="t2">${esc(cname(p.supplier_id))}, ${esc(money(p.price, p.currency))} ${esc(P('per', 'за'))} ${esc(n(p.unit))}</div><div class="t2">${esc(productLine(p))}</div></div>
+        return `<li class="${i >= 0 ? 'on stack' : ''}" data-find="${esc((n(p.name) + ' ' + p.name).toLowerCase())}"${i >= 0 || hit(p) ? '' : ' hidden'}><div class="main"><div class="t1">${esc(n(p.name))}</div><div class="t2">${esc(cname(p.supplier_id))}, ${esc(money(p.price, p.currency))} ${esc(P('per', 'за'))} ${esc(n(p.unit))}</div><div class="t2">${esc(productLine(p))}</div></div>
           <div class="end">${i >= 0 ? `<button type="button" class="btn btn-secondary" data-unbasket="${p.id}">${esc(P('Remove', 'Убрать'))}</button>` : `<button type="button" class="btn btn-secondary" data-basket="${p.id}">${esc(P('Add', 'Добавить'))}</button>`}</div>${i >= 0 ? lineFields(i) : ''}</li>`;
       }).join('');
       const extra = basket.map((l, i) => l.from_product ? '' : `<li class="on stack"><div class="main"><div class="t1">${esc(lineName(l))}</div><div class="t2">${esc(P('HS code ', 'ТН ВЭД ') + l.hs)}</div></div><div class="end"><button type="button" class="btn btn-secondary" data-rmline="${i}">${esc(P('Remove', 'Убрать'))}</button></div>${lineFields(i)}</li>`).join('');
@@ -731,13 +736,13 @@
       return [
         { h: P('Which products do you need?', 'Какие товары нужны?'), sub: P('Add products and set the quantity right in the list.', 'Добавьте товары и укажите количество прямо в списке.'), dock: true,
           check: () => basket.length ? '' : P('Add at least one product', 'Добавьте хотя бы один товар'),
-          body: `<ul class="rows">${list}${extra}</ul>` + more(P('Not in the catalog? Add a line by HS code', 'Нет в каталоге? Добавьте позицию по коду ТН ВЭД'),
+          body: (W.catalog.length > 12 ? `<label class="field"><span>${esc(P('Find a product', 'Найти товар'))}</span><input id="r_find" type="search" value="${esc(pickFind)}" autocomplete="off"></label>` : '') + `<ul class="rows">${list}${extra}</ul>` + more(P('Not in the catalog? Add a line by HS code', 'Нет в каталоге? Добавьте позицию по коду ТН ВЭД'),
             `<label class="field"><span>${esc(P('HS code', 'Код ТН ВЭД'))}</span><select id="r_hs">${opt(hsList.map(h => [h.code, h.code + ', ' + P(h.en, h.ru)]), '')}</select></label><button type="button" class="btn btn-secondary" id="r_addhs">${esc(P('Add line', 'Добавить позицию'))}</button>`) },
         { h: P('Delivery and payment', 'Доставка и оплата'),
           body: row(select('r_route', P('Destination country', 'Страна назначения'), routesList(), 'UZ'), select('r_inc', P('Incoterms', 'Incoterms'), roadInc(), 'DAP')) +
             input('r_place', P('Delivery place', 'Место поставки'), priv() ? '' : 'г. Ташкент, ул. Амира Темура 15, склад Покупателя') +
             row(input('r_del', P('Delivery by', 'Поставка до'), plusDays(30), 'date'), input('r_dead', P('Offers due by', 'Предложения до'), plusDays(3), 'date')) +
-            row(select('r_cur', P('Currency', 'Валюта'), [['USD','USD'],['EUR','EUR'],['KZT','KZT']], 'USD'), select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70')) +
+            row(select('r_cur', P('Currency', 'Валюта'), CURS, basketCur()), select('r_pay', P('Payment terms', 'Условия оплаты'), presetList(), '30_70')) +
             `<p class="small" data-hint="r_pay" style="margin:-8px 0 24px">${esc(UI.preset(val('r_pay', '30_70'), true))}</p>` +
             `<h2 class="h2">${esc(P('What must the supplier have?', 'Что должно быть у поставщика?'))}</h2><div class="checks">${MARKET.COMPLIANCE.map(c => check('comp:' + c.id, UI.comp(c.id), ['eaeu_decl', 'shelf_75'].includes(c.id))).join('')}</div>
             <p class="small" id="r_docs" style="margin:0 0 24px">${esc(P('Shipping documents for this route: ', 'Документы к отгрузке по маршруту: ') + docsFor(route, inc).join('; '))}</p>`,
@@ -787,7 +792,7 @@
         const def = W.catalog.find(p => p.id === (m && m.product_ids[k]));
         return `<p class="small" style="margin:0 0 8px">${esc(lineName(l))}, ${esc(num(l.qty))} ${esc(n(l.unit))}${l.target_price ? esc(P(', buyer target ', ', цель покупателя ') + money(l.target_price, rfq.currency)) : ''}</p>
           ${row(select('o_prod' + k, P('Your product', 'Ваш товар'), cands.map(p => [p.id, n(p.name) + ', ' + money(p.price, p.currency)]), def && def.id),
-            input('o_p' + k, P('Your price per ', 'Ваша цена за ') + n(l.unit), def ? String(def.price) : '', 'number'))}`;
+            input('o_p' + k, P('Your price per ', 'Ваша цена за ') + n(l.unit), listPrice(def, rfq), 'number'))}`;
       }).join('');
       return [{ h: P(`Reply to ${cname(rfq.buyer_id)}`, `Ответ для «${cname(rfq.buyer_id)}»`), sub: m ? P(`Your match score is ${m.score} of 100.`, `Ваша оценка в подборе: ${m.score} из 100.`) : '',
         body: rfqTerms(rfq) + `<h2 class="h2">${esc(P('Your offer', 'Ваше предложение'))}</h2>` + lines +
@@ -937,13 +942,15 @@
     product: () => {
       const c = me(); if (!c || c.role !== 'supplier') return null;
       return [{ h: P('Add a product', 'Добавьте товар'), sub: P('It shows in the catalog for every buyer.', 'Он появится в каталоге для всех покупателей.'),
+        below: can('importProducts') ? `<button type="button" class="textlink" data-priceimp="1">${esc(P('Load a price list from Excel instead', 'Загрузить прайс из Excel'))}</button>` : '',
         body: input('p_name', P('Product name', 'Наименование'), '') + row(input('p_hs', P('HS code', 'Код ТН ВЭД'), '1905.31'), input('p_unit', P('Unit', 'Единица'), 'кг')) +
-          row(input('p_price', P('Price, USD', 'Цена, USD'), '1.75', 'number'), input('p_moq', P('Minimum order', 'Минимальная партия'), '1000', 'number')) +
-          input('p_shelf', P('Shelf life, months', 'Срок годности, мес.'), '6', 'number'),
+          row(input('p_price', P('Price', 'Цена'), '1.75', 'number'), select('p_cur', P('Currency', 'Валюта'), CURS, 'USD')) +
+          row(input('p_moq', P('Minimum order', 'Минимальная партия'), '1000', 'number'), input('p_shelf', P('Shelf life, months', 'Срок годности, мес.'), '6', 'number')),
         final: P('Publish product', 'Опубликовать'), run: () => {
-          const p = { name: val('p_name', ''), hs: val('p_hs', '1905.31'), price: val('p_price', '1.75'), unit: val('p_unit', 'кг'), moq: val('p_moq', '1000'), shelf_life_months: val('p_shelf', '6') };
+          const p = { name: val('p_name', ''), hs: val('p_hs', '1905.31'), price: val('p_price', '1.75'), currency: val('p_cur', 'USD'), unit: val('p_unit', 'кг'), moq: val('p_moq', '1000'), shelf_life_months: val('p_shelf', '6') };
           return submitting([mine('p_')], () => run('addProduct', p, P('Product published in the catalog', 'Товар опубликован в каталоге'))); } }];
     },
+    prices: () => priceSteps(),
     reg: () => {
       if (LIVE.on) return null;      // live: companies come with their accounts
       const steps = regSteps(false);
@@ -1135,10 +1142,13 @@
   }
 
   /* ---------- flow actions ---------- */
+  /* a request starts in the currency of the products in it */
+  let pickFind = '';
+  function basketCur(){ const c = [...new Set(basket.map(l => (W.catalog.find(p => p.id === l.from_product) || {}).currency).filter(Boolean))]; return c.length === 1 ? c[0] : 'USD'; }
   function createRfq(){
     const compliance = MARKET.COMPLIANCE.filter(c => val('comp:' + c.id, ['eaeu_decl', 'shelf_75'].includes(c.id))).map(c => c.id);
     const args = { lines: basket, route: val('r_route', 'UZ'), delivery_place: val('r_place', priv() ? '' : 'г. Ташкент, ул. Амира Темура 15, склад Покупателя'), incoterms: val('r_inc', 'DAP'),
-      currency: val('r_cur', 'USD'), payment_preset: val('r_pay', '30_70'), delivery_date: val('r_del', plusDays(30)), offer_deadline: val('r_dead', plusDays(3)), compliance };
+      currency: val('r_cur', basketCur()), payment_preset: val('r_pay', '30_70'), delivery_date: val('r_del', plusDays(30)), offer_deadline: val('r_dead', plusDays(3)), compliance };
     const ok = submitting([mine('r_'), mine('comp:')], () => run('createRFQ', args, P('Suppliers matched. Choose who gets the request.', 'Поставщики подобраны. Выберите, кому отправить запрос.')));
     if (!ok) return false;
     basket = [];
@@ -1159,11 +1169,12 @@
     const id = chosenOffer();
     return submitting([mine('offer')], () => run('acceptOffer', { offer_id: id }, P('Deal created. The contract was built from the request and the offer.', 'Сделка создана: договор собран из запроса и предложения.')));
   }
+  const listPrice = (p, rfq) => p && p.currency === rfq.currency ? String(p.price) : '';
   function sendOffer(rfq){
     const m = rfq.matches.find(x => x.supplier_id === acting);
     const args = {
       product_ids: rfq.lines.map((_, k) => val('o_prod' + k, m && m.product_ids[k])),
-      prices: rfq.lines.map((_, k) => { const def = W.catalog.find(p => p.id === (m && m.product_ids[k])); return Number(val('o_p' + k, def ? String(def.price) : '')); }),
+      prices: rfq.lines.map((_, k) => { const def = W.catalog.find(p => p.id === (m && m.product_ids[k])); return Number(val('o_p' + k, listPrice(def, rfq))); }),
       lead_time_days: val('o_lead', String(me().lead_time_days)), valid_until: val('o_valid', plusDays(7)), note: val('o_note', '')
     };
     return submitting([mine('o_')], () => run('submitOffer', Object.assign({ rfq_id: rfq.id }, args), P('Offer sent to the buyer', 'Предложение отправлено покупателю')));
@@ -1222,7 +1233,7 @@
       ['Currency and payment terms', `${cur}, ${UI.preset(D.payment_preset)}` + from(r.ref, 'payment_preset')],
       ['Shipping documents', (DEAL.editedIn(DL(), 'incoterms') ? MARKET.defaultDocuments(D.route, D.incoterms) : r.documents).map(UI.docName).join('; ') + from(r.ref + ', TWH rules', 'incoterms')],
       ['Quality requirements', (r.compliance.map(c => UI.comp(c)).join('; ') || 'none') + ` (${r.ref})`],
-      ['Shelf life', `${W.deal.contract.terms.shelf_life_value} months, the shortest of the goods, at least ${t.min_remaining_pct}% left` + from('supplier catalog', 'min_remaining_pct')],
+      ['Shelf life', `${W.deal.contract.terms.shelf_life_value} ${W.deal.contract.terms.shelf_life_unit || 'months'}, the shortest of the goods, at least ${t.min_remaining_pct}% left` + from('supplier catalog', 'min_remaining_pct')],
       ['Company details', `${n(sup.name)}, IBAN ${sup.iban}; ${n(buy.name)} (company registration)`]
     ];
   }
@@ -1230,7 +1241,7 @@
     if (ru()) return UI.clean(e.text);
     const ref = /^Спецификация №(\d+)$/.test(e.ref) ? 'Specification No. ' + e.ref.replace(/\D/g, '') : n(e.ref);
     const T = {
-      WORKSPACE_CREATED: 'Demo workspace created', WORKSPACE_CLEARED: 'Requests, the deal and messages were cleared', COMPANY_REGISTERED: `Company registered: ${ref}`, PRODUCT_PUBLISHED: `Product ${ref} added to the catalog`,
+      WORKSPACE_CREATED: 'Demo workspace created', WORKSPACE_CLEARED: 'Requests, the deal and messages were cleared', COMPANY_REGISTERED: `Company registered: ${ref}`, PRODUCT_PUBLISHED: `Product ${ref} added to the catalog`, PRICE_LIST_LOADED: `Price list loaded, products: ${ref}`, PRODUCT_REMOVED: `Product ${ref} removed from the catalog`,
       RFQ_CREATED: `${ref} created`, RFQ_SENT: `${ref} sent to suppliers`, RFQ_CLOSED: `${ref} closed by the buyer`, RFQ_DECLINED: `A supplier declined ${ref}`,
       OFFER_SUBMITTED: `Offer ${ref} sent to the buyer`, OFFER_REJECTED: `Offer ${ref} rejected`, OFFER_ACCEPTED: `Offer ${ref} accepted, deal created`,
       BANK_CONNECTED: `Bank statement connected, ${ref}`, BANK_DISCONNECTED: 'Bank statement disconnected, its data deleted', BANK_STATEMENT: `Statement received from ${ref}`,
@@ -1377,7 +1388,7 @@
     const dealEv = new Set(role && d ? d.events : []);
     return MARKET.timeline(W).filter(e => e.actor === acting || refs.has(e.ref) || dealEv.has(e) || e.type === 'WORKSPACE_CREATED');
   }
-  const EV_IC = { WORKSPACE_CREATED: 'flag', WORKSPACE_CLEARED: 'flag', COMPANY_REGISTERED: 'company', PRODUCT_PUBLISHED: 'product', RFQ_CREATED: 'request', RFQ_SENT: 'send', RFQ_CLOSED: 'x', RFQ_DECLINED: 'x',
+  const EV_IC = { WORKSPACE_CREATED: 'flag', WORKSPACE_CLEARED: 'flag', COMPANY_REGISTERED: 'company', PRODUCT_PUBLISHED: 'product', PRICE_LIST_LOADED: 'product', PRODUCT_REMOVED: 'product', RFQ_CREATED: 'request', RFQ_SENT: 'send', RFQ_CLOSED: 'x', RFQ_DECLINED: 'x',
     OFFER_SUBMITTED: 'offer', OFFER_REJECTED: 'x', OFFER_ACCEPTED: 'check', BANK_CONNECTED: 'bank', BANK_DISCONNECTED: 'bank', BANK_STATEMENT: 'bank', DEAL_CREATED: 'contract',
     CONTRACT_UPDATED: 'contract', CONTRACT_APPROVED: 'pen', CONTRACT_AGREED: 'check', CONTRACT_REGISTERED: 'bank', SPEC_CREATED: 'spec', SPEC_FROM_OFFER: 'spec', SPEC_UPDATED: 'spec', SPEC_APPROVED: 'pen',
     SPEC_AGREED: 'check', INVOICE_ISSUED: 'invoice', PAYMENT_INITIATED: 'payment', PAYMENT_CONFIRMED: 'check', PAYMENT_CONFIRMED_BY_BANK: 'bank', PAYMENT_RECONCILED: 'check',
@@ -1688,6 +1699,52 @@
     catch(e){ UI.toast(P('Could not read this file: ', 'Не удалось прочитать файл: ') + e.message, true); }
   }
 
+  /* ---------- the supplier's own price list ---------- */
+  const CURS = [['USD', 'USD'], ['EUR', 'EUR'], ['KZT', 'KZT']];
+  let PL = null;
+  async function onPriceFile(f){
+    if (!f || !can('importProducts')) return;
+    try {
+      const r = await PRICES.read(await readFileBuf(f), f.name);
+      PL = Object.assign(r, { file: f.name, pick: {}, unit: {} });
+      r.items.forEach((it, i) => { PL.unit[i] = it.unit; PL.pick[i] = !it.bad.length && !it.warn.length; });
+    } catch(e){
+      UI.toast(e.message === 'NO_HEADER' ? P('No header row found. The first sheet needs columns with the product name and the price.', 'Не найдена строка заголовков. На первом листе нужны столбцы с наименованием и ценой.')
+        : e.message === 'NO_ROWS' ? P('No products found under the header row.', 'Под строкой заголовков нет товаров.')
+        : P('Could not read this file. Save it as .xlsx and try again.', 'Не удалось прочитать файл. Сохраните его как .xlsx и попробуйте ещё раз.'), true);
+      return;
+    }
+    start('prices');
+  }
+  function plWarn(x){
+    if (x.k === 'no_unit') return P('No unit in the file.', 'В файле нет единицы измерения.');
+    if (x.k === 'unit') return P(`Sold per ${n(x.unit)}, but the box is given in ${n(x.box_unit)} (${num(x.box)}).`, `Единица «${x.unit}», а в коробке указано ${num(x.box)} ${x.box_unit}.`);
+    return P(`The name says ${num(x.said)} ${n(x.unit)} per box, the column says ${num(x.box)}.`, `В названии ${num(x.said)} ${x.unit} в коробке, в столбце ${num(x.box)}.`);
+  }
+  const PL_BAD = { price: () => P('No price.', 'Нет цены.'), hs: () => P('No HS code of 4, 6, 8 or 10 digits.', 'Нет кода ТН ВЭД из 4, 6, 8 или 10 цифр.'), dup: () => P('This name is already in the list above.', 'Такое наименование уже есть выше.') };
+  function priceSteps(){
+    if (!PL || !me() || me().role !== 'supplier') return null;
+    const mineNow = new Set(W.catalog.filter(p => p.supplier_id === acting).map(p => PRICES.norm(p.name)));
+    const idx = PL.items.map((_, i) => i), odd = idx.filter(i => PL.items[i].bad.length || PL.items[i].warn.length), fine = idx.filter(i => !odd.includes(i));
+    const chosen = idx.filter(i => PL.pick[i] && !PL.items[i].bad.length), upd = chosen.filter(i => mineNow.has(PRICES.norm(PL.items[i].name))).length;
+    const line = i => { const it = PL.items[i], u = PL.unit[i], p = PRICES.productOf(it, u, PL.currency), stop = it.bad.length > 0;
+      const facts = [P('No. ', '№ ') + it.n, `${PL.currency ? money(it.price, PL.currency) : num(it.price)}${u ? P(' per ', ' за ') + n(u) : ''}`, productFacts(p), P('HS ', 'ТН ВЭД ') + (it.hs || '?')].filter(Boolean).join(', ');
+      const ask = !stop && it.warn.some(x => x.k !== 'box');
+      return `<li class="stack"><label class="pick"><input type="checkbox" data-pl="pick" data-i="${i}"${PL.pick[i] && !stop ? ' checked' : ''}${stop || !u ? ' disabled' : ''}><span class="main"><span class="t1" style="display:block">${esc(it.name)}</span><span class="t2" style="display:block">${esc(facts)}</span>` +
+        [...it.bad.map(k => PL_BAD[k]()), ...it.warn.map(plWarn)].map(t => `<span class="t2" style="display:block;color:var(--ink)">${esc(t)}</span>`).join('') + `</span></label>` +
+        (ask ? `<label class="field" style="margin:12px 0 0 32px;max-width:240px"><span>${esc(P('The price is per', 'Цена указана за'))}</span><select data-pl="unit" data-i="${i}">${opt([...(it.unit ? [] : [['', P('Choose', 'Выберите')]]), ['шт', n('шт')], ['кг', n('кг')]], u)}</select></label>` : '') + '</li>'; };
+    return [{ h: P('Check your price list', 'Проверьте прайс'),
+      sub: P(`${PL.items.length} products in ${PL.file}. ${odd.length ? `${odd.length} need your check and are not ticked yet.` : 'Nothing looks wrong.'}`, `Товаров в файле ${PL.file}: ${PL.items.length}. ${odd.length ? `Нужно проверить: ${odd.length}, они пока не отмечены.` : 'Противоречий не найдено.'}`),
+      body: (LIVE.on && !priv() ? `<p class="small" style="margin:0 0 16px">${esc(P('This is the shared demo: everyone here will see these prices.', 'Это общее демо: эти цены увидят все, кто в него войдёт.'))}</p>` : '') +
+        `<label class="field"><span>${esc(P('Currency of the prices', 'Валюта цен'))}</span><select data-pl="cur">${opt([...(PL.currency ? [] : [['', P('Choose', 'Выберите')]]), ...CURS], PL.currency)}</select></label>` +
+        (odd.length ? `<h2 class="h2">${esc(P('Needs your check', 'Нужно проверить'))}</h2><p class="small" style="margin:0 0 8px">${esc(P('Tick a product if it is right. The rest you can correct in the file and load again.', 'Отметьте товар, если всё верно. Остальное можно исправить в файле и загрузить его снова.'))}</p><ul class="rows">${odd.map(line).join('')}</ul>` : '') +
+        (fine.length ? `<h2 class="h2">${esc(P('Ready', 'Готовы'))}</h2><ul class="rows">${fine.map(line).join('')}</ul>` : ''),
+      check: () => !PL.currency ? P('Choose the currency of the prices', 'Выберите валюту цен') : !chosen.length ? P('Tick at least one product', 'Отметьте хотя бы один товар') : '',
+      final: P(`Publish ${chosen.length} products`, `Опубликовать товаров: ${chosen.length}`),
+      below: upd ? `<span class="small">${esc(P(`${upd} of them are already in your catalog and will be updated.`, `Из них уже в каталоге и обновятся: ${upd}.`))}</span>` : '',
+      run: () => { const ok = run('importProducts', { items: chosen.map(i => PRICES.productOf(PL.items[i], PL.unit[i], PL.currency)) }, P('Price list published', 'Прайс опубликован')); if (!ok) return false; PL = null; ui.from = { screen: 'sec', sec: 'catalog' }; return true; } }];
+  }
+
   /* ---------- Companies and the catalog ---------- */
   function companiesList(){
     const acts = (LIVE.on ? '' : `<button type="button" class="btn btn-secondary" data-start="reg">${esc(P('Add company', 'Добавить компанию'))}</button>`) +
@@ -1699,10 +1756,10 @@
       partnersHtml() + myBuyersHtml() +
       (p && !(owner() && (DL() || W.rfqs.length)) ? '' : `<div class="below left"><button type="button" class="textlink" id="reset">${esc(p ? P('Clear requests, the deal and messages', 'Убрать запросы, сделку и сообщения') : P('Reset demo', 'Сбросить демо'))}</button></div>`);
   }
-  const productRow = p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: `${P('min. order ', 'мин. партия ')}${num(p.moq)} ${n(p.unit)}`, e1: `${money(p.price, p.currency)}`, e2: P('per ', 'за ') + n(p.unit) });
+  const productRow = p => ({ href: 'catalog/' + p.sku, ic: prodIc(p), t1: n(p.name), t2: p.moq ? `${P('min. order ', 'мин. партия ')}${num(p.moq)} ${n(p.unit)}` : p.pack && p.pack.per_box ? `${num(p.pack.per_box)} ${n(p.unit)}${P(' per box', ' в коробе')}` : '', e1: `${money(p.price, p.currency)}`, e2: P('per ', 'за ') + n(p.unit) });
   function catalogList(){
     const c = me();
-    const acts = c && c.role === 'supplier' ? `<button type="button" class="btn btn-secondary" data-start="product">${esc(P('Add a product', 'Добавить товар'))}</button>` : '';
+    const acts = c && c.role === 'supplier' ? (can('importProducts') ? `<button type="button" class="btn btn-secondary" data-priceimp="1">${esc(P('Load a price list', 'Загрузить прайс'))}</button>` : '') + `<button type="button" class="btn btn-secondary" data-start="product">${esc(P('Add a product', 'Добавить товар'))}</button>` : '';
     const sups = [...new Set(W.catalog.map(p => p.supplier_id))];
     return secHead(secTitle('catalog'), '', acts) + sups.map(id => { const ps = W.catalog.filter(p => p.supplier_id === id);
       return `<div class="grp-h">${avatar(id)}<div><a class="grp-t" href="${esc(hashOf('companies/' + id))}" data-nav="companies/${esc(id)}">${esc(short(id))}</a><span class="grp-s">${esc(P(ps.length === 1 ? '1 product' : ps.length + ' products', 'товаров: ' + ps.length))}</span></div></div>` + openRows(ps.map(productRow)); }).join('');
@@ -1743,14 +1800,19 @@
         [P('Description', 'Описание'), n(p.description || '')],
         [P('HS code', 'Код ТН ВЭД'), p.hs],
         [P('Price', 'Цена'), `${money(p.price, p.currency)} ${P('per', 'за')} ${n(p.unit)}`],
-        [P('Minimum order', 'Минимальная партия'), `${num(p.moq)} ${n(p.unit)}`],
+        [P('Minimum order', 'Минимальная партия'), p.moq ? `${num(p.moq)} ${n(p.unit)}` : ''],
         ['#', P('Details', 'Подробности')],
         [P('Packaging', 'Упаковка'), n(p.packaging || '')],
-        [P('Shelf life', 'Срок годности'), p.shelf_life_months ? P(`${p.shelf_life_months} months`, `${p.shelf_life_months} мес.`) : ''],
+        [P('Shelf life', 'Срок годности'), shelfText(p)],
+        [P('In one box', 'В одном коробе'), p.pack && p.pack.per_box ? `${num(p.pack.per_box)} ${n(p.unit)}` : ''],
+        [P('Box weight, net', 'Нетто короба'), p.pack && p.pack.net_box ? num(p.pack.net_box) + P(' kg', ' кг') : ''],
+        [P('Box weight, gross', 'Брутто короба'), p.pack && p.pack.gross_box ? num(p.pack.gross_box) + P(' kg', ' кг') : ''],
+        [P('Box volume', 'Объём короба'), p.pack && p.pack.m3_box ? P(p.pack.m3_box + ' m³', String(p.pack.m3_box).replace('.', ',') + ' м³') : ''],
+        [P('Boxes per pallet', 'Коробов на поддоне'), p.per_pallet ? num(p.per_pallet) : ''],
         [P('Standard', 'Стандарт'), n(p.standard || '')],
         [P('Origin', 'Происхождение'), n(p.origin || '')],
         ['SKU', p.sku]
-      ]);
+      ]) + (p.supplier_id === acting && can('removeProduct') ? `<div class="below left"><button type="button" class="textlink" data-rmproduct="${esc(p.id)}">${esc(P('Remove from the catalog', 'Убрать из каталога'))}</button></div>` : '');
   }
   const LISTS = { requests: requestsList, contract: contractList, payments: paymentsList, delivery: deliveryList, messages: messagesList, catalog: catalogList, timeline: timelineList, companies: companiesList };
   const ITEMS = { requests: requestItem, contract: contractItem, payments: paymentsItem, delivery: deliveryItem, catalog: catalogItem, companies: companiesItem };
@@ -1871,6 +1933,7 @@
     prune(pane);
     toNewest(pane);
     pane.querySelectorAll('[data-rmmember]').forEach(b => UI.twice(b, UI.t('again'), async () => { const r = await API.removeMember(b.dataset.rmmember); if (!r.ok) UI.toast(apiError(r), true); loadTeam(); }));
+    pane.querySelectorAll('[data-rmproduct]').forEach(b => UI.twice(b, UI.t('again'), () => { if (run('removeProduct', { product_id: b.dataset.rmproduct }, P('Product removed', 'Товар убран'))) navigate('catalog', true, -1); }));
     pane.querySelectorAll('[data-rmpartner]').forEach(b => UI.twice(b, UI.t('again'), async () => { const id = b.dataset.rmpartner, r = await API.dropPartner(id); if (!r.ok) UI.toast(apiError(r), true); else if (lastPartner && lastPartner.id === id) lastPartner = null; loadPartners(); }));
     pane.querySelectorAll('[data-reject]').forEach(b => UI.twice(b, UI.t('again'), () => { const id = chosenOffer(); if (run('rejectOffer', { offer_id: id }, P('Offer rejected', 'Предложение отклонено'))) finish(-1); }));
     pane.querySelectorAll('[data-close]').forEach(b => UI.twice(b, UI.t('again'), () => { if (submitting([mine('pick:'), mine('offer')], () => run('closeRFQ', { rfq_id: b.dataset.close }, P('Request closed', 'Запрос закрыт')))) finish(-1); }));
@@ -2201,6 +2264,7 @@
     if (ds.tplpick) { tplKind = ds.tplpick; const f = $('tplFile'); if (f) { f.value = ''; f.click(); } return; }
     if (ds.tplrm) { TPL.set(ds.tplrm, null); render(0); return; }
     if (ds.buyimp) { const f = $('buyFile'); if (f) { f.value = ''; f.click(); } return; }
+    if (ds.priceimp) { const f = $('priceFile'); f.value = ''; f.click(); return; }
     if (ds.buyclear) { MYBUYERS.set(null); render(0); return; }
     if (ds.basket) { const p = W.catalog.find(x => x.id === ds.basket); basket.push({ hs: p.hs, name: p.name, unit: p.unit, qty: Math.max(p.moq || 0, 1000), target_price: '', specification: '', from_product: p.id }); render(0); return; }
     if (ds.unbasket) { basket = basket.filter(l => l.from_product !== ds.unbasket); render(0); return; }
@@ -2220,6 +2284,7 @@
   // Typing is saved at once (with a short delay); basket lines live in the basket itself.
   function onInput(e){
     const t = e.target;
+    if (t.id === 'r_find') { pickFind = t.value; const q = pickFind.trim().toLowerCase(); $('stage').querySelectorAll('.pane:not(.leaving) [data-find]').forEach(li => { li.hidden = !li.classList.contains('on') && !li.dataset.find.includes(q); }); return; }
     if (t.id === 'a_pass') { secret.pass = t.value; return; }
     if (t.dataset.line !== undefined) { const l = basket[Number(t.dataset.line)]; if (l) { l[t.dataset.f] = t.dataset.f === 'specification' ? t.value : (Number(t.value) || ''); saveSoon(); } return; }
     const k = t.dataset.k; if (!k) return;
@@ -2236,6 +2301,13 @@
   $('stage').addEventListener('change', onInput);
   $('stage').addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.ce; if (id && !e.target.closest('.leaving')) { if (e.target.open) ceOpen.add(id); else ceOpen.delete(id); } }, true);
   $('stage').addEventListener('change', e => { const t = e.target; if (t.id === 'tplFile') onTplFile(t.files && t.files[0]); if (t.id === 'buyFile') onBuyFile(t.files && t.files[0]); });
+  $('priceFile').addEventListener('change', e => onPriceFile(e.target.files && e.target.files[0]));
+  // The price list review keeps its choices in memory, next to the file it came from.
+  $('stage').addEventListener('change', e => { const d = e.target.dataset; if (!PL || !d.pl) return;
+    if (d.pl === 'cur') PL.currency = e.target.value;
+    else if (d.pl === 'pick') PL.pick[d.i] = e.target.checked;
+    else if (d.pl === 'unit') { PL.unit[d.i] = e.target.value; PL.pick[d.i] = !!e.target.value; }
+    render(0); });
   PREFILL.zone($('stage'), files => { window.__prefill = regFiles(files); });
   // Local mode: the company you act as, in the header.
   $('acct').addEventListener('change', e => {

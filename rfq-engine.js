@@ -118,16 +118,20 @@ function registerCompany(state, p, now) {
 }
 
 /* ---------- каталог ---------- */
+const CURRENCIES = ['USD', 'EUR', 'KZT'];
 function validProduct(p) {
   if (!String(p.name || '').trim()) fail('У товара должно быть наименование.');
   if (!(Number(p.price) > 0)) fail('Укажите цену товара.');
   if (!String(p.unit || '').trim()) fail('Укажите единицу измерения.');
   if (!/^\d{4}(\.?\d{2}){0,3}$/.test(String(p.hs || '').trim())) fail('Код ТН ВЭД в формате 1905, 1905.32 или 1905329900.');
+  if (p.currency && !CURRENCIES.includes(p.currency)) fail('Неизвестная валюта цены.');
   return {
     name: String(p.name).trim(), description: p.description || '', hs: String(p.hs).trim(),
     unit: p.unit, price: round2(p.price), currency: p.currency || 'USD',
     moq: Number(p.moq) || 0, packaging: p.packaging || 'Гофротара (картон)',
     shelf_life_months: Number(p.shelf_life_months) || null, standard: p.standard || '',
+    ...(Number(p.shelf_life_days) > 0 ? { shelf_life_days: Math.round(Number(p.shelf_life_days)) } : {}),
+    ...(Number(p.per_pallet) > 0 ? { per_pallet: Number(p.per_pallet) } : {}),
     ...(packOf(p.pack) ? { pack: packOf(p.pack) } : {})
   };
 }
@@ -153,6 +157,52 @@ function addProduct(state, actorId, p, now) {
   return w;
 }
 
+/* Прайс-лист целиком. Товар с тем же наименованием обновляется, остальные добавляются.
+ * Чего в новом прайсе нет (мин. партия, вес брутто, описание), остаётся прежним. */
+const nameKey = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[«»"'“”„\s\u00a0.,]/g, '');
+function importProducts(state, actorId, args, now) {
+  const w = clone(state);
+  const s = needCompany(w, actorId, 'supplier', 'Загрузка прайса');
+  const items = (args && args.items) || [];
+  if (!items.length) fail('В прайсе нет ни одного товара.');
+  if (items.length > 300) fail('За один раз можно загрузить не больше 300 товаров.');
+  const seen = new Set();
+  let added = 0, updated = 0;
+  items.forEach(p => {
+    const key = nameKey(p.name);
+    if (seen.has(key)) fail(`Товар «${String(p.name).trim()}» в прайсе дважды.`);
+    seen.add(key);
+    const old = w.catalog.find(x => x.supplier_id === s.id && nameKey(x.name) === key);
+    if (!old) { addProductRaw(w, s.id, p); added += 1; return; }
+    const pk = packOf(p.pack), was = old.pack;
+    // вес и объём короба прежние, только если в короб кладут столько же
+    const pack = pk && was && pk.per_box === was.per_box ? { ...pk, net_box: pk.net_box || was.net_box, gross_box: pk.gross_box || was.gross_box, m3_box: pk.m3_box || was.m3_box } : pk || was;
+    const shelf = Number(p.shelf_life_days) > 0 || Number(p.shelf_life_months) > 0 ? p : old;
+    const next = validProduct({ ...old, name: p.name, hs: p.hs, unit: p.unit, price: p.price, currency: p.currency, moq: p.moq || old.moq,
+      per_pallet: p.per_pallet || old.per_pallet, shelf_life_days: shelf.shelf_life_days, shelf_life_months: shelf.shelf_life_months, pack });
+    ['shelf_life_days', 'per_pallet', 'pack'].forEach(k => { delete old[k]; });
+    Object.assign(old, next); updated += 1;
+  });
+  log(w, s.id, 'PRICE_LIST_LOADED', String(items.length), `«${s.name}» загрузила прайс: новых товаров ${added}, обновлено ${updated}`, now);
+  return w;
+}
+function removeProduct(state, actorId, productId, now) {
+  const w = clone(state);
+  const s = needCompany(w, actorId, 'supplier', 'Удаление товара');
+  const p = w.catalog.find(x => x.id === productId && x.supplier_id === s.id) || fail('Товар не найден.');
+  if (w.offers.some(o => (o.product_ids || []).includes(p.id)) || w.rfqs.some(r => r.lines.some(l => l.from_product === p.id) || (r.matches || []).some(m => (m.product_ids || []).includes(p.id)))) fail('Этот товар есть в запросе или предложении, убрать его нельзя.');
+  w.catalog = w.catalog.filter(x => x !== p);
+  log(w, s.id, 'PRODUCT_REMOVED', p.sku, `«${s.name}» убрала товар «${p.name}» из каталога`, now);
+  return w;
+}
+/* Срок годности для договора: самый короткий из товаров. В днях, если у каждого он в днях. */
+function shelfOf(products) {
+  const known = products.filter(p => p.shelf_life_days || p.shelf_life_months);
+  if (!known.length) return { value: 9, unit: 'months' };
+  if (known.every(p => p.shelf_life_days)) return { value: Math.min(...known.map(p => p.shelf_life_days)), unit: 'days' };
+  return { value: Math.max(1, Math.min(...known.map(p => (p.shelf_life_days ? Math.floor(p.shelf_life_days / 30) : p.shelf_life_months)))), unit: 'months' };
+}
+
 /* ---------- рабочее пространство ---------- */
 function createWorkspace(seed, now) {
   const w = { v: 4, seq: { co: 0, prod: 0, rfq: 0, offer: 0, evt: 0 }, companies: [], catalog: [], rfqs: [], offers: [], deal: null, events: [] };
@@ -175,7 +225,7 @@ function clearDeals(state, actorId, now) {
   const w = clone(state);
   if (!w.private || w.private.owner_id !== actorId) fail('Очистить пространство может только компания, которой оно принадлежит.');
   Object.assign(w, { rfqs: [], offers: [], deal: null, reviews: [], messages: [], bank_links: {}, bank_statements: {} });
-  w.events = w.events.filter(e => ['COMPANY_REGISTERED', 'PRODUCT_PUBLISHED'].includes(e.type));
+  w.events = w.events.filter(e => ['COMPANY_REGISTERED', 'PRODUCT_PUBLISHED', 'PRICE_LIST_LOADED', 'PRODUCT_REMOVED'].includes(e.type));
   log(w, actorId, 'WORKSPACE_CLEARED', 'TWH', 'Запросы, предложения, сделка и сообщения убраны', now);
   return w;
 }
@@ -196,6 +246,9 @@ function defaultDocuments(route, incoterms) {
 function scoreSupplier(w, rfq, s, now) {
   const picks = rfq.lines.map(line => {
     const cands = w.catalog.filter(p => p.supplier_id === s.id && hsMatch(p.hs, line.hs));
+    // покупатель выбрал конкретный товар этого поставщика: его и предлагаем, а не самый дешёвый с тем же кодом
+    const asked = line.from_product && cands.find(p => p.id === line.from_product);
+    if (asked) return asked;
     if (!cands.length) return null;
     const fit = cands.filter(p => !p.moq || p.moq <= line.qty);
     return (fit.length ? fit : cands).sort((a, b) => a.price - b.price)[0];
@@ -222,7 +275,7 @@ function scoreSupplier(w, rfq, s, now) {
   factors.push({ key: 'delivery', label: 'Срок', points: Math.round(WEIGHTS.delivery * delShare), max: WEIGHTS.delivery,
     note: lead <= daysLeft ? `обычно отгружает за ${lead} дн., до срока поставки ${daysLeft} дн.` : `обычно ${lead} дн., а до срока поставки ${daysLeft} дн.` });
 
-  const priced = rfq.lines.map((l, i) => ({ l, p: picks[i] })).filter(x => x.p && x.l.target_price);
+  const priced = rfq.lines.map((l, i) => ({ l, p: picks[i] })).filter(x => x.p && x.l.target_price && x.p.currency === rfq.currency);
   let priceShare = 1, priceNote = 'целевая цена не указана';
   if (priced.length) {
     const ratio = priced.reduce((a, x) => a + x.p.price / x.l.target_price, 0) / priced.length;
@@ -352,7 +405,8 @@ function submitOffer(state, actorId, rfqId, args, now) {
     if (!hsMatch(p.hs, r.lines[i].hs)) fail(`«${p.name}» не подходит к позиции ${i + 1} по коду ТН ВЭД.`);
   });
   const prices = r.lines.map((l, i) => {
-    const p = round2(args && args.prices ? args.prices[i] : w.catalog.find(x => x.id === productIds[i]).price);
+    const own = w.catalog.find(x => x.id === productIds[i]);
+    const p = round2(args && args.prices ? args.prices[i] : own.currency === r.currency ? own.price : 0);
     if (!(p > 0)) fail(`Укажите цену для позиции ${i + 1}.`);
     return p;
   });
@@ -417,7 +471,7 @@ function acceptOffer(state, actorId, offerId, now) {
 
   const products = o.product_ids.map(id => w.catalog.find(p => p.id === id));
   const items = r.lines.map((l, i) => Object.assign({ name: products[i].name, hs: products[i].hs, unit: l.unit, qty: l.qty, price: o.prices[i] }, products[i].pack ? { pack: products[i].pack } : {}));
-  const shelf = Math.min(...products.map(p => p.shelf_life_months || 99));
+  const shelf = shelfOf(products);
   const snap = c => ({ name: c.name, country: c.country, city: c.city || '', email: c.email || '', reg: c.reg, rep: c.rep, basis: c.basis, address: c.address, bank: c.bank, iban: c.iban, swift: c.swift });
   const seed = {
     ref: 'TWH-D-' + pad(w.seq.rfq, 6),
@@ -429,7 +483,7 @@ function acceptOffer(state, actorId, offerId, now) {
       place: supplier.city || 'Алматы', goods_name: items.map(i => i.name).join('; '),
       hs_code: [...new Set(items.map(i => i.hs))].join(', '),
       lot_unit: 'партия согласно Спецификации №1',
-      shelf_life_value: shelf < 99 ? shelf : 9, min_remaining_pct: 75, delivery_date: r.delivery_date
+      shelf_life_value: shelf.value, shelf_life_unit: shelf.unit, min_remaining_pct: 75, delivery_date: r.delivery_date
     },
     companies: { supplier: snap(supplier), buyer: snap(buyer) }
   };
@@ -626,7 +680,7 @@ function actorName(w, actor) {
 
 const MARKET = {
   ROLE_RU, RFQ_STATUS_RU, RECIPIENT_STATUS_RU, OFFER_STATUS_RU, COMPLIANCE, WEIGHTS,
-  createWorkspace, createPrivate, clearDeals, registerCompany, validateCompany, addProduct,
+  createWorkspace, createPrivate, clearDeals, registerCompany, validateCompany, addProduct, importProducts, removeProduct, 
   createRFQ, sendRFQ, closeRFQ, declineRFQ, matchSuppliers, scoreSupplier, defaultDocuments,
   submitOffer, rejectOffer, compareOffers, acceptOffer,
   dealRole, dealCmd, approveContract, connectBank, disconnectBank, bankSync, contractSources, nextActions, timeline, actorName, company

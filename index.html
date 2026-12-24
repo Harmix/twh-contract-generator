@@ -20,9 +20,9 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What does the TWH contract generator make?","acceptedAnswer":{"@type":"Answer","text":"A supply contract between a supplier in Kazakhstan and a buyer in Uzbekistan, Russia, Kyrgyzstan or another country. The text is in Russian with an English translation under each clause, and you can download it as a DOCX file or print it to PDF."}},{"@type":"Question","name":"How does it choose the contract terms?","acceptedAnswer":{"@type":"Answer","text":"Rules in the code pick the shipping documents, governing law, arbitration, customs and insurance clauses from the route, the Incoterms 2020 term, the transport and the goods category you choose. It flags combinations that need a second look, such as a sea term for a truck delivery."}},{"@type":"Question","name":"What is the deal room?","acceptedAnswer":{"@type":"Answer","text":"A guided demo of one whole deal: the buyer picks products from a catalog and sends a request for quotation, the system scores matching suppliers, a supplier sends an offer, both sides approve the contract, the buyer pays invoices, the supplier checks a bank statement in the format of Alatau City Bank's Business API using generated sandbox data, and the goods ship with a CMR."}},{"@type":"Question","name":"Can it read my old contracts?","acceptedAnswer":{"@type":"Answer","text":"Yes. Upload a past contract or invoice as DOCX or TXT and the generator fills in the company names, BIN or TIN, bank details, HS code, quantity, price and delivery terms it finds. The file is read in your browser and never uploaded."}},{"@type":"Question","name":"Where is my data stored?","acceptedAnswer":{"@type":"Answer","text":"Only in your browser's local storage. The pages do not send what you type to a server, and the demo companies and bank data are made up."}}]}</script>
 <script src="jszip.min.js?v=6"></script>
 <script src="rules.js?v=8"></script>
-<script src="engine.js?v=8"></script>
+<script src="engine.js?v=9"></script>
 <script src="docx.js?v=6"></script>
-<script src="ui.js?v=15"></script>
+<script src="ui.js?v=16"></script>
 <script src="prefill.js?v=3"></script>
 <link rel="stylesheet" href="ui.css?v=26">
 </head>
@@ -139,7 +139,7 @@
     delivery_place: { l: () => { const i = RULES.incoterms[vals.incoterms]; return i ? pick(i.place_label_en, i.place_label_ru) : pick('Delivery place', 'Место поставки'); } },
     delivery_date: { t: 'date', l: ['Delivery by', 'Срок поставки'] },
     shelf_life_value: { t: 'number', l: ['Shelf life', 'Срок годности'], when: () => food() },
-    shelf_life_unit: { t: 'select', l: ['In', 'Единица'], o: () => [['months', pick('months', 'месяцев')], ['years', pick('years', 'лет')]], when: () => food() },
+    shelf_life_unit: { t: 'select', l: ['In', 'Единица'], o: () => [['months', pick('months', 'месяцев')], ['years', pick('years', 'лет')], ['days', pick('days', 'дней')]], when: () => food() },
     min_remaining_pct: { t: 'number', l: ['Left at shipment, %', 'Остаток при отгрузке, %'], when: () => food() },
     warranty_months: { t: 'number', l: ['Warranty, months', 'Гарантийный срок, мес.'], when: () => !food() },
     local_content: { t: 'checkbox', l: ['Attach Annex 3 on local content', 'Приложить Приложение №3 о местном содержании'] }

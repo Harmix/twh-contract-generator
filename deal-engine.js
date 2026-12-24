@@ -149,7 +149,7 @@ function contractFields(s) {
     currency: d.currency, vat_mode: d.vat_mode, payment_method: d.payment_preset === 'escrow' ? 'escrow' : (d.payment_preset === 'lc' ? 'lc' : 'wire'),
     payment_preset: d.payment_preset, route: d.route, transport: d.transport, incoterms: d.incoterms,
     delivery_place: d.delivery_place, delivery_date: t.delivery_date || '',
-    shelf_life_value: t.shelf_life_value || 9, shelf_life_unit: 'months', min_remaining_pct: t.min_remaining_pct || 75,
+    shelf_life_value: t.shelf_life_value || 9, shelf_life_unit: t.shelf_life_unit || 'months', min_remaining_pct: t.min_remaining_pct || 75,
     contains_animal_products: !!t.contains_animal_products,
     law: t.law || '', arbitration: t.arbitration || '', seat: t.seat || '',
     clauses: s.contract.clauses || null, extra: s.contract.extra || []

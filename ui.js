@@ -196,6 +196,11 @@ const SENTENCES = [
   ['Укажите срок изготовления и отгрузки в днях.', 'Enter the lead time in days.'],
   ['У товара должно быть наименование.', 'Give the product a name.'],
   ['Укажите цену товара.', 'Enter the product price.'],
+  ['Неизвестная валюта цены.', 'Unknown price currency.'],
+  ['В прайсе нет ни одного товара.', 'The price list has no products.'],
+  ['За один раз можно загрузить не больше 300 товаров.', 'You can load up to 300 products at a time.'],
+  ['Товар не найден.', 'Product not found.'],
+  ['Этот товар есть в запросе или предложении, убрать его нельзя.', 'This product is in a request or an offer, so it cannot be removed.'],
   ['Укажите единицу измерения.', 'Enter the unit.'],
   ['Код ТН ВЭД в формате 1905, 1905.32 или 1905329900.', 'Use an HS code like 1905, 1905.32 or 1905329900.'],
   ['Укажите IBAN счёта, на который приходят оплаты.', 'Enter the IBAN that receives payments.'],
@@ -265,6 +270,7 @@ const SENTENCES = [
   ['Дополнительных условий может быть не больше 10.', 'There can be up to 10 additional terms.']
 ];
 const PATTERNS = [
+  [/^Товар «(.+)» в прайсе дважды\.$/, m => `${m[1]} is in the price list twice.`],
   [/^Пункт (\S+): нужен текст на русском и на английском\.$/, m => `Clause ${m[1]} needs both Russian and English text.`],
   [/^Пункт (\S+): не длиннее 3000 символов\.$/, m => `Clause ${m[1]} can be up to 3,000 characters per language.`],
   [/^(\S+) \u2014 морской термин.*$/, m => `${m[1]} is a sea term and does not fit trucks. For trucks use EXW, FCA, DAP or DDP.`],

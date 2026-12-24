@@ -23,8 +23,23 @@ const COLS = [
 
 const colIndex = ref => { const L = ref.replace(/\d+/g, ''); let n = 0; for (const ch of L) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
 
-async function sheetRows(data) {
+/* Excel can keep "24 шт" as the number 24 with a cell format 0" шт": read that word too. */
+async function formatWords(zip) {
+  const f = zip.file('xl/styles.xml');
+  if (!f) return [];
+  const xml = await f.async('string'), fmt = {};
+  for (const m of xml.matchAll(/<numFmt ([^>]*?)\/?>/g)) {
+    const id = (m[1].match(/numFmtId="(\d+)"/) || [])[1], code = unesc((m[1].match(/formatCode="([^"]*)"/) || [])[1] || '').split(';')[0];
+    const word = (code.match(/"([^"]*)"\s*$/) || [])[1];
+    if (id && word) fmt[id] = word;
+  }
+  const xfs = (xml.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/) || [])[1] || '';
+  return [...xfs.matchAll(/<xf ([^>]*?)\/?>/g)].map(m => fmt[(m[1].match(/numFmtId="(\d+)"/) || [])[1]] || '');
+}
+
+async function sheetRows(data, opts) {
   const zip = await Zip.loadAsync(data);
+  const wordOf = opts && opts.units ? await formatWords(zip) : [];
   const shared = [];
   const ss = zip.file('xl/sharedStrings.xml');
   if (ss) {
@@ -44,7 +59,7 @@ async function sheetRows(data) {
       let v = (body.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
       if (t === 's') v = shared[Number(v)];
       else if (t === 'inlineStr') v = [...body.matchAll(/<t(?: [^>]*)?>([\s\S]*?)<\/t>/g)].map(x => unesc(x[1])).join('');
-      else if (v != null) v = unesc(v);
+      else if (v != null) { v = unesc(v); const w = !t || t === 'n' ? wordOf[Number((attrs.match(/\bs="(\d+)"/) || [])[1])] : ''; if (w) v += ' ' + w.trim(); }
       if (ref) row[colIndex(ref)] = v == null ? '' : String(v).trim();
     }
     rows.push(row);

@@ -48,9 +48,15 @@ const MEMBER_ROLES = ['admin', 'coordinator', 'lawyer'];
 const DO = ['admin', 'coordinator'], LAW = ['admin', 'lawyer'], ALL = MEMBER_ROLES;
 const deal = fn => (w, c, a, now) => CM.dealCmd(w, c.company_id, (s, role) => fn(s, role, a, now));
 
+const productArgs = a => ({ name: str(a.name), description: str(a.description, 1000), hs: str(a.hs, 20), price: numOr(a.price), currency: oneOf(a.currency, ['USD', 'EUR', 'KZT'], 'USD'), unit: str(a.unit, 20), moq: numOr(a.moq),
+  shelf_life_months: numOr(a.shelf_life_months), shelf_life_days: numOr(a.shelf_life_days), per_pallet: numOr(a.per_pallet),
+  pack: Object.fromEntries(['per_box', 'net_box', 'gross_box', 'm3_box'].map(k => [k, numOr(obj(a.pack)[k])])) });
+
 const COMMANDS = {
-  addProduct: { roles: DO, args: a => ({ name: str(a.name), description: str(a.description, 1000), hs: str(a.hs, 20), price: numOr(a.price), unit: str(a.unit, 20), moq: numOr(a.moq), shelf_life_months: numOr(a.shelf_life_months) }),
-    run: (w, c, a, now) => CM.addProduct(w, c.company_id, a, now) },
+  addProduct: { roles: DO, args: productArgs, run: (w, c, a, now) => CM.addProduct(w, c.company_id, a, now) },
+  // на один больше предела: лишнее движок отклонит, а не отрежет молча
+  importProducts: { roles: DO, args: a => ({ items: list(a.items, 301).map(obj).map(productArgs) }), run: (w, c, a, now) => CM.importProducts(w, c.company_id, a, now) },
+  removeProduct: { roles: DO, args: a => ({ product_id: str(a.product_id, 40) }), run: (w, c, a, now) => CM.removeProduct(w, c.company_id, a.product_id, now) },
   createRFQ: { roles: DO,
     args: a => ({ lines: list(a.lines).map(obj).map(l => ({ hs: str(l.hs, 20), name: str(l.name), unit: str(l.unit, 20), qty: numOr(l.qty), target_price: numOr(l.target_price), specification: str(l.specification, 1000), from_product: str(l.from_product, 40) || null })),
       route: str(a.route, 20), delivery_place: str(a.delivery_place), incoterms: str(a.incoterms, 10),
@@ -154,7 +160,7 @@ function view(full, companyId) {
   const rfqByRef = new Map(w.rfqs.map(r => [r.ref, r])), offerRefs = new Set(w.offers.map(o => o.ref));
   w.events = w.events.filter(e => {
     if (e.actor === companyId) return true;
-    if (['WORKSPACE_CREATED', 'COMPANY_REGISTERED', 'PRODUCT_PUBLISHED'].includes(e.type)) return e.actor === 'system' || seen(e.actor);
+    if (['WORKSPACE_CREATED', 'COMPANY_REGISTERED', 'PRODUCT_PUBLISHED', 'PRICE_LIST_LOADED', 'PRODUCT_REMOVED'].includes(e.type)) return e.actor === 'system' || seen(e.actor);
     if (e.type === 'BANK_STATEMENT') return role === 'supplier';
     if (offerRefs.has(e.ref)) return true;
     const r = rfqByRef.get(e.ref);

@@ -30,8 +30,20 @@ const date = v => {
 };
 const oneOf = (v, allowed, def) => { const s = str(v, 40) || def; if (!allowed.includes(s)) fail('Неизвестное значение: ' + s); return s; };
 
+/* Правка договора: только известные поля, у пунктов только номер и два текста. Смысл проверяет движок. */
+const words = v => ({ ru: str(obj(v).ru, 3001), en: str(obj(v).en, 3001) });
+function patchOf(v) {
+  const p = obj(v), out = {};
+  ['payment_preset', 'incoterms', 'delivery_place', 'delivery_date', 'law', 'arbitration', 'seat'].forEach(k => { if (p[k] !== undefined) out[k] = str(p[k], 301); });
+  if (p.min_remaining_pct !== undefined) out.min_remaining_pct = numOr(p.min_remaining_pct);
+  if (p.clauses !== undefined) out.clauses = Object.fromEntries(Object.entries(obj(p.clauses)).filter(([k]) => /^\d{1,2}\.\d{1,2}$/.test(k)).slice(0, 80).map(([k, x]) => [k, words(x)]));
+  if (p.extra !== undefined) out.extra = list(p.extra, 11).map(words);
+  return out;
+}
+
 /* ---------- роли людей в компании ----------
- * admin: всё и команда. coordinator: ведёт сделки. lawyer: читает, проверяет документы, пишет. */
+ * admin: всё и команда. coordinator: ведёт сделки. lawyer: читает, проверяет документы, предлагает
+ * свой текст договора (уходит координатору, не второй стороне), пишет. */
 const MEMBER_ROLES = ['admin', 'coordinator', 'lawyer'];
 const DO = ['admin', 'coordinator'], LAW = ['admin', 'lawyer'], ALL = MEMBER_ROLES;
 const deal = fn => (w, c, a, now) => CM.dealCmd(w, c.company_id, (s, role) => fn(s, role, a, now));
@@ -54,7 +66,13 @@ const COMMANDS = {
     run: (w, c, a, now) => CM.submitOffer(w, c.company_id, a.rfq_id, a, now) },
   rejectOffer: { roles: DO, args: a => ({ offer_id: str(a.offer_id, 40) }), run: (w, c, a, now) => CM.rejectOffer(w, c.company_id, a.offer_id, now) },
   acceptOffer: { roles: DO, args: a => ({ offer_id: str(a.offer_id, 40) }), run: (w, c, a, now) => CM.acceptOffer(w, c.company_id, a.offer_id, now) },
-  approveContract: { roles: DO, args: () => ({}), run: (w, c, a, now) => { CT.ensureReviewed(w, c.company_id, 'contract', ''); return CM.approveContract(w, c.company_id, now); } },
+  /* version обязательна: согласовать можно только ту версию, которую показала страница */
+  approveContract: { roles: DO, args: a => ({ version: numOr(a.version) }), run: (w, c, a, now) => { CT.ensureReviewed(w, c.company_id, 'contract', ''); return CM.approveContract(w, c.company_id, now, a.version); } },
+  updateContract: { roles: DO, args: a => ({ base_version: numOr(a.base_version), note: str(a.note, 1001), patch: patchOf(a.patch) }),
+    run: (w, c, a, now) => CM.dealCmd(w, c.company_id, (s, role) => {
+      const out = CD.updateContract(s, role, a.patch, now, { base_version: a.base_version, note: a.note, by: c.user && c.user.name });
+      return out === s ? fail('В договоре ничего не изменилось.') : out;
+    }) },
   setContractReg: { roles: DO, args: a => ({ number: str(a.number, 80) }), run: deal((s, role, a, now) => CD.setContractReg(s, role, a.number, now)) },
   approveSpec: { roles: DO, args: a => ({ spec_id: str(a.spec_id, 40) }),
     run: (w, c, a, now) => { CT.ensureReviewed(w, c.company_id, 'spec', a.spec_id); return CM.dealCmd(w, c.company_id, (s, role) => CD.approveSpec(s, role, a.spec_id, now)); } },
@@ -79,7 +97,7 @@ const COMMANDS = {
     } },
   requestReview: { roles: DO, args: a => ({ kind: oneOf(a.kind, ['contract', 'spec'], 'contract'), id: str(a.id, 40), comment: str(a.comment, 2001) }), run: (w, c, a, now) => CT.requestReview(w, c.company_id, c.user, a, now) },
   cancelReview: { roles: DO, args: a => ({ review_id: str(a.review_id, 40) }), run: (w, c, a, now) => CT.cancelReview(w, c.company_id, c.user, a, now) },
-  decideReview: { roles: LAW, args: a => ({ review_id: str(a.review_id, 40), ok: a.ok === true, note: str(a.note, 2001) }), run: (w, c, a, now) => CT.decideReview(w, c.company_id, c.user, a, now) },
+  decideReview: { roles: LAW, args: a => ({ review_id: str(a.review_id, 40), ok: a.ok === true, note: str(a.note, 2001), patch: a.patch ? patchOf(a.patch) : null }), run: (w, c, a, now) => CT.decideReview(w, c.company_id, c.user, a, now) },
   postMessage: { roles: ALL, args: a => ({ channel: oneOf(a.channel, ['deal', 'team'], 'deal'), text: str(a.text, 2001) }), run: (w, c, a, now) => CT.postMessage(w, c.company_id, c.user, a, now) },
   nudge: { roles: DO, args: () => ({}), run: (w, c, a, now) => CT.nudge(w, c.company_id, c.user, a, now) }
 };

@@ -20,20 +20,20 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What happens in the TWH deal room?","acceptedAnswer":{"@type":"Answer","text":"One whole deal between a buyer in Uzbekistan and suppliers in Kazakhstan. The buyer picks products and sends a request for quotation, the system scores the suppliers that carry those products, a supplier sends an offer, and accepting it creates the contract and the first specification without typing anything twice."}},{"@type":"Question","name":"How are suppliers matched?","acceptedAnswer":{"@type":"Answer","text":"Each supplier gets a score out of 100 from six factors: whether it carries every item, the certificates the buyer asked for, lead time against the delivery date, catalog price against the target price, minimum order, and experience on the route. The buyer sees why each supplier got its score."}},{"@type":"Question","name":"How does the bank check work?","acceptedAnswer":{"@type":"Answer","text":"The supplier connects a bank statement in the format of Alatau City Bank's Business API. In the demo the statement is generated sandbox data. Incoming transfers are matched to invoices by account, currency, amount, payer and date, and TWH never holds or moves money."}},{"@type":"Question","name":"Is the data real?","acceptedAnswer":{"@type":"Answer","text":"No. All demo data is made up. Each browser tab signs in as one demo company or an account you create, so two tabs can show the buyer and the supplier side by side. Without the server the demo runs only in your browser."}}]}</script>
 <script src="../jszip.min.js?v=7"></script>
 <script src="../rules.js?v=8"></script>
-<script src="../engine.js?v=7"></script>
+<script src="../engine.js?v=8"></script>
 <script src="../docx.js?v=7"></script>
-<script src="../deal-engine.js?v=9"></script>
+<script src="../deal-engine.js?v=10"></script>
 <script src="../bank-alatau.js?v=9"></script>
-<script src="../rfq-engine.js?v=9"></script>
-<script src="../team-engine.js?v=1"></script>
-<script src="../commands.js?v=1"></script>
-<script src="../ui.js?v=14"></script>
+<script src="../rfq-engine.js?v=10"></script>
+<script src="../team-engine.js?v=2"></script>
+<script src="../commands.js?v=2"></script>
+<script src="../ui.js?v=15"></script>
 <script src="../prefill.js?v=3"></script>
 <script src="../template-fill.js?v=1"></script>
 <script src="../buyers-import.js?v=1"></script>
 <script src="seed.js?v=5"></script>
 <script src="api.js?v=3"></script>
-<link rel="stylesheet" href="../ui.css?v=25">
+<link rel="stylesheet" href="../ui.css?v=26">
 </head>
 <body class="deal">
 
@@ -194,7 +194,7 @@
   const markHtml = key => marks()[key] ? `<span class="from-file" data-ff="${esc(key)}">${esc(UI.t('fromFile'))}</span>` : '';
   const input = (key, label, def, type) => `<label class="field"><span>${esc(label)}</span><input id="${esc(key)}" data-k="${esc(key)}" type="${type || 'text'}" value="${esc(val(key, def))}" autocomplete="off"${type === 'number' ? ' step="any" inputmode="decimal"' : ''}>${markHtml(key)}</label>`;
   const select = (key, label, list, def, hint) => `<label class="field"><span>${esc(label)}</span><select id="${esc(key)}" data-k="${esc(key)}">${opt(list, val(key, def))}</select>${markHtml(key)}${hint ? `<span class="hint" data-hint="${esc(key)}">${esc(hint)}</span>` : ''}</label>`;
-  const area = (key, label, def) => `<label class="field"><span>${esc(label)}</span><textarea id="${esc(key)}" data-k="${esc(key)}" rows="3" maxlength="2000">${esc(val(key, def))}</textarea></label>`;
+  const area = (key, label, def, max) => `<label class="field"><span>${esc(label)}</span><textarea id="${esc(key)}" data-k="${esc(key)}" rows="3" maxlength="${max || 2000}">${esc(val(key, def))}</textarea></label>`;
   const row = (...cells) => `<div class="row">${cells.join('')}</div>`;
   const check = (key, label, def) => `<label class="check"><input type="checkbox" data-k="${esc(key)}"${val(key, def) ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   const kv = rows => `<ul class="kv">${rows.filter(Boolean).map(([k, v]) => `<li><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></li>`).join('')}</ul>`;
@@ -285,7 +285,9 @@
       try {
         const r = await TEMPLATE.fill(TPL.bytes(rec), DEAL.templateValues(DL(), tpl.kind, tpl.id));
         saveFile(r.file, filename.replace(/\.docx$/, '') + ' (' + rec.name.replace(/\.docx$/i, '') + ').docx');
-        if (r.missing.length) UI.toast(P('Filled. Not in this deal yet: ', 'Готово. В сделке пока нет: ') + r.missing.join(', '));
+        const own = tpl.kind === 'contract' ? [...new Set(history().flatMap(h => h.changes.map(c => c.key)))].filter(k => !['incoterms', 'delivery_place'].includes(k)) : [];
+        if (own.length) UI.toast(P('Filled. Your template does not contain these changes, add them by hand: ', 'Готово. Этих правок в вашем шаблоне нет, внесите их вручную: ') + own.map(changeName).join(', '), true);
+        else if (r.missing.length) UI.toast(P('Filled. Not in this deal yet: ', 'Готово. В сделке пока нет: ') + r.missing.join(', '));
       } catch(e){ UI.toast(UI.t('docxFail', { e: e.message }), true); }
     });
   }
@@ -348,7 +350,7 @@
       return { flow: 'compare', arg: r.id, item, h: P(`Compare the offers for ${r.ref}`, `Сравните предложения по ${r.ref}`),
         sub: P((subs === 1 ? '1 offer is in' : `${subs} offers are in`) + (left ? `, ${left} still to reply by ${date(r.offer_deadline)}.` : '.'), `Получено предложений: ${subs}` + (left ? `, ещё ждём ${left} до ${date(r.offer_deadline)}.` : '.')), go: P('Compare offers', 'Сравнить') };
     }
-    if (a.kind === 'approve_contract') return { flow: 'contract', item: 'contract/' + d.contract.number, h: P(`Approve contract ${d.contract.number}`, `Согласуйте договор ${d.contract.number}`), sub: P(`${money(d.deal.frame_limit, d.deal.currency)}, built from the request and the accepted offer.`, `${money(d.deal.frame_limit, d.deal.currency)}, собран из запроса и принятого предложения.`), go: P('Review contract', 'Открыть договор') };
+    if (a.kind === 'approve_contract') return { flow: 'contract', item: 'contract/' + d.contract.number, h: P(`Approve contract ${d.contract.number}`, `Согласуйте договор ${d.contract.number}`), sub: history().length ? versionHead(history()[history().length - 1]) : P(`${money(d.deal.frame_limit, d.deal.currency)}, built from the request and the accepted offer.`, `${money(d.deal.frame_limit, d.deal.currency)}, собран из запроса и принятого предложения.`), go: P('Review contract', 'Проверить и согласовать') };
     if (a.kind === 'approve_spec') { const sp = d.specs.find(x => x.id === a.id); return { flow: 'spec', arg: a.id, item: 'contract/spec-' + sp.number, h: P(`Approve specification No. ${sp.number}`, `Согласуйте спецификацию №${sp.number}`), sub: P(`${money(DEAL.specTotal(sp), d.deal.currency)} of goods from the accepted offer, delivery by ${date(sp.delivery_date)}.`, `Товары на ${money(DEAL.specTotal(sp), d.deal.currency)} из принятого предложения, поставка до ${date(sp.delivery_date)}.`), go: P('Review specification', 'Открыть спецификацию') }; }
     if (a.kind === 'pay') { const p = d.payments.find(x => x.id === a.id), inv = d.invoices.find(x => x.id === p.invoice_id); return { flow: 'pay', arg: a.id, item: 'payments/' + p.ref, h: P(`Pay ${money(p.amount, p.currency)}`, `Оплатите ${money(p.amount, p.currency)}`), sub: P(`${p.purpose_en}${inv ? ', invoice ' + inv.number : ''}, due ${date(p.due_at)}.`, `${UI.clean(p.purpose_ru)}${inv ? ', счёт ' + inv.number : ''}, срок ${date(p.due_at)}.`), go: P('Pay invoice', 'Оплатить счёт') }; }
     if (a.kind === 'confirm_payment') { const p = d.payments.find(x => x.id === a.id); return { flow: 'confirm', arg: a.id, item: 'payments/' + p.ref, h: P(`Confirm payment ${p.ref}`, `Подтвердите поступление ${p.ref}`), sub: P(`The buyer marked ${money(p.amount, p.currency)} as paid. Check that it arrived.`, `Покупатель отметил оплату ${money(p.amount, p.currency)}. Проверьте, что деньги пришли.`), go: P('Confirm payment', 'Подтвердить') }; }
@@ -358,7 +360,7 @@
     if (a.kind === 'bank_connect') return { flow: 'bank', item: 'payments', h: P('Connect your bank statement', 'Подключите выписку банка'), sub: P('Then payments are confirmed from the statement, not by hand.', 'Тогда оплаты будут подтверждаться по выписке, а не вручную.'), go: P('Connect bank', 'Подключить банк') };
     if (a.kind === 'register_contract') return { flow: 'contractreg', item: 'contract/' + d.contract.number, h: P(`Add the bank registration number for ${d.contract.number}`, `Укажите учётный номер договора ${d.contract.number}`), sub: P('Your bank gives it when it registers the contract. Without it the bank stops payments over $10,000.', 'Банк присваивает его при постановке договора на учёт. Без него банк не пропустит оплату больше 10 000 долларов.'), go: P('Add number', 'Указать номер') };
     if (a.kind === 'review') { const v = W.reviews.find(x => x.id === a.id); return { flow: 'review', arg: a.id, item: docPlace(v), h: P(`Review ${docLabel(v)}`, `Проверьте: ${docLabel(v)}`), sub: P(`Version ${v.version}`, `Версия ${v.version}`) + (v.requested_by.name ? P(`, asked by ${n(v.requested_by.name)}`, `, просит ${n(v.requested_by.name)}`) : '') + (v.comment ? ': ' + v.comment : ''), go: P('Review', 'Проверить') }; }
-    if (a.kind === 'review_changes') { const v = W.reviews.find(x => x.id === a.id); return { flow: 'changes', arg: a.id, item: docPlace(v), h: P(`The lawyer asks for changes in ${docLabel(v)}`, `Юрист просит правки: ${docLabel(v)}`), sub: v.note, go: P('See what to do', 'Что дальше') }; }
+    if (a.kind === 'review_changes') { const v = W.reviews.find(x => x.id === a.id); return { flow: 'changes', arg: a.id, item: docPlace(v), h: P(`The lawyer asks for changes in ${docLabel(v)}`, `Юрист просит правки: ${docLabel(v)}`), sub: v.note || P('The lawyer suggested new wording.', 'Юрист предложил свой текст.'), go: P('See what to do', 'Что дальше') }; }
     if (a.kind === 'register') return { flow: 'reg', h: P('Register your company', 'Зарегистрируйте компанию'), sub: '', go: P('Start', 'Начать') };
     return null;
   }
@@ -532,7 +534,7 @@
     return f;
   }
   /* the key of your first step, to notice when the next step becomes yours */
-  const myKey = () => { if (!W || !me()) return ''; const a = firstAct(acting); return a ? a.kind + ':' + (a.id || '') : ''; };
+  const myKey = () => { if (!W || !me()) return ''; const a = firstAct(acting); return a ? a.kind + ':' + (a.id || '') + (a.kind === 'approve_contract' ? DL().contract.version : '') : ''; };
 
   /* ---------- flows: every action as short steps ---------- */
   const routesList = () => Object.entries(RULES.routes).map(([k, r]) => [k, P(r.name_en, r.name_ru)]);
@@ -581,7 +583,117 @@
     ]);
   }
 
+  /* ---------- changing the contract ----------
+     Three screens: main terms, clause texts, a check of what changed. A coordinator sends the
+     result to the other side as a new version; a lawyer sends it to the colleague who asked.
+     Drafts hold only the fields someone touched (ce_...), and ce_base is the version they started from. */
+  const TERM_LABEL = { payment_preset: ['Payment terms', 'Условия оплаты'], incoterms: ['Incoterms', 'Incoterms'], delivery_place: ['Delivery place', 'Место поставки'], delivery_date: ['Delivery by', 'Поставка до'],
+    min_remaining_pct: ['Shelf life left at shipment, %', 'Остаток срока годности при отгрузке, %'], law: ['Applicable law', 'Применимое право'], arbitration: ['Arbitration', 'Арбитраж'], seat: ['Seat of arbitration', 'Место арбитража'] };
+  const changeName = k => TERM_LABEL[k] ? P(TERM_LABEL[k][0], TERM_LABEL[k][1]) : P('Clause ', 'Пункт ') + k;
+  const changeVal = (k, v) => k === 'payment_preset' ? UI.preset(v) : k === 'delivery_date' ? date(v) : String(v);
+  /* word by word: what was removed and what was added */
+  function wordDiff(a, b){
+    const x = String(a || '').split(' ').filter(Boolean), y = String(b || '').split(' ').filter(Boolean), W1 = y.length + 1;
+    const t = new Uint16Array((x.length + 1) * W1);
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--)
+      t[i * W1 + j] = x[i] === y[j] ? t[(i + 1) * W1 + j + 1] + 1 : Math.max(t[(i + 1) * W1 + j], t[i * W1 + j + 1]);
+    const out = []; let i = 0, j = 0;
+    const put = (tag, w) => { const l = out[out.length - 1]; if (l && l[0] === tag) l[1].push(w); else out.push([tag, [w]]); };
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { put('', x[i]); i++; j++; }
+      else if (i < x.length && (j >= y.length || t[(i + 1) * W1 + j] >= t[i * W1 + j + 1])) put('del', x[i++]);
+      else put('ins', y[j++]);
+    }
+    return out.map(([tag, w]) => tag ? `<${tag}>${esc(w.join(' '))}</${tag}>` : esc(w.join(' '))).join(' ');
+  }
+  function changesHtml(list){
+    return `<ul class="chg">${list.map(c => {
+      const text = (c.was && typeof c.was === 'object') || (c.now && typeof c.now === 'object');
+      const tag = text && !c.was ? P(', added', ', добавлен') : text && !c.now ? P(', removed', ', удалён') : '';
+      const one = text && c.was && c.now && (c.was.ru === c.now.ru) !== (c.was.en === c.now.en);
+      const body = text ? ['ru', 'en'].map(l => `<p lang="${l}"><b>${l.toUpperCase()}</b> ${wordDiff(c.was && c.was[l], c.now && c.now[l])}</p>`).join('')
+        : `<p><del>${esc(changeVal(c.key, c.was))}</del> <ins>${esc(changeVal(c.key, c.now))}</ins></p>`;
+      return `<li><div class="t1">${esc(changeName(c.key) + tag)}</div>${body}${one ? `<p class="small">${esc(c.was.ru === c.now.ru ? P('Only the English text changed.', 'Изменён только английский текст.') : P('Only the Russian text changed. Unless clause 14.2 says otherwise, the English text prevails.', 'Изменён только русский текст. Если в пункте 14.2 не сказано иное, приоритет у английского.'))}</p>` : ''}</li>`; }).join('')}</ul>`;
+  }
+  const versionHead = h => P(`Version ${h.version}, ${short(DL().parties[h.actor + '_id'])}`, `Версия ${h.version}, «${short(DL().parties[h.actor + '_id'])}»`) + (h.by ? ', ' + n(h.by) : '') + ', ' + when(h.at);
+  const versionHtml = h => `<p class="small" style="margin:0 0 8px">${esc(versionHead(h))}</p>${h.note ? `<p class="note">${esc(h.note)}</p>` : ''}${changesHtml(h.changes)}`;
+  const history = () => (DL() && DL().contract.history) || [];
+  /* what to read before approving: every version since your own last one */
+  function newVersions(){
+    const h = history(), role = myRole();
+    let i = h.length; while (i > 0 && h[i - 1].actor !== role) i--;
+    return i < h.length ? h.slice(i) : h.slice(-1);
+  }
+  const ceOpen = new Set();
+  const ceTouched = () => Object.keys(drafts).some(k => k.startsWith(mine('ce_')) && !/\|ce_(base|xn)$/.test(k));
+  const ceClear = () => { Object.keys(drafts).forEach(k => { if (k.startsWith(mine('ce_'))) delete drafts[k]; }); ceOpen.clear(); };
+  const ceExtra = () => { const old = DL().contract.extra || []; return Array.from({ length: Math.min(10, Number(val('ce_xn', old.length)) || 0) }, (_, i) => ({ ru: val(`ce_x:${i}:ru`, old[i] ? old[i].ru : ''), en: val(`ce_x:${i}:en`, old[i] ? old[i].en : '') })); };
+  function cePatch(){
+    const p = {}, clauses = {};
+    Object.keys(TERM_LABEL).forEach(k => { if (has('ce_' + k)) p[k] = val('ce_' + k); });
+    DEAL.contractClauses(DL()).forEach(c => { const a = `ce_c:${c.id}:ru`, b = `ce_c:${c.id}:en`; if (!c.locked && (has(a) || has(b))) clauses[c.id] = { ru: val(a, c.ru), en: val(b, c.en) }; });
+    if (Object.keys(clauses).length) p.clauses = clauses;
+    if (Object.keys(drafts).some(k => k.startsWith(mine('ce_x:')))) p.extra = ceExtra().filter(x => x.ru.trim() || x.en.trim());
+    return p;
+  }
+  /* put a lawyer's suggestion into the editor's fields */
+  function ceLoad(p){
+    ceClear();
+    Object.keys(TERM_LABEL).forEach(k => { if (p[k] !== undefined) drafts[dk('ce_' + k)] = p[k]; });
+    Object.entries(p.clauses || {}).forEach(([id, v]) => { drafts[dk(`ce_c:${id}:ru`)] = v.ru; drafts[dk(`ce_c:${id}:en`)] = v.en; });
+    if (p.extra) { const k = Math.max(p.extra.length, (DL().contract.extra || []).length); drafts[dk('ce_xn')] = k;
+      for (let i = 0; i < k; i++) ['ru', 'en'].forEach(l => { drafts[dk(`ce_x:${i}:${l}`)] = p.extra[i] ? p.extra[i][l] : ''; }); }
+    drafts[dk('ce_base')] = DL().contract.version;
+  }
+  const ceTry = () => { try { return { list: DEAL.contractChanges(DL(), cePatch(), nowIso()) }; } catch(e){ if (e instanceof DEAL.DealError) return { list: [], err: UI.tr(e.message) }; throw e; } };
+  const ceText = (key, label, def, lang) => { const v = val(key, def); return `<label class="field"><span>${esc(label)}</span><textarea id="${esc(key)}" data-k="${esc(key)}" lang="${lang}" rows="${Math.max(3, Math.min(12, Math.ceil(v.length / 62) + 1))}" maxlength="3000">${esc(v)}</textarea></label>`; };
+  function ceSteps(flow, arg){
+    const d = DL(); if (!d || !myRole() || d.contract.status === 'AGREED') return null;
+    const v = d.contract.version, touched = ceTouched(), base = touched ? Number(val('ce_base', v)) : v, forLawyer = flow === 'suggest';
+    if (base !== v) {
+      const since = history().filter(h => h.version > base);
+      return [{ h: P('The contract changed while you were editing', 'Договор изменился, пока вы его правили'), sub: P(`It is now version ${v}. Your edits are kept. If you both changed the same clause, yours will replace theirs in the next version.`, `Сейчас это версия ${v}. Ваши правки сохранены. Если вы оба меняли один и тот же пункт, в следующей версии ваш текст заменит их текст.`),
+        body: `<div data-cestale="1">${since.map(versionHtml).join('')}</div>`,
+        below: `<button type="button" class="textlink" data-cedrop="1">${esc(P('Discard my edits', 'Удалить мои правки'))}</button>`,
+        final: P('Continue with my edits', 'Продолжить с моими правками'),
+        run: () => { if (!$('stage').querySelector('.pane:not(.leaving) [data-cestale]')) return false; drafts[dk('ce_base')] = v; return { flow, arg }; } }];
+    }
+    const t = DEAL.contractTerms(d), all = DEAL.contractClauses(d), extra = ceExtra(), got = ceTry(), changed = new Set(got.list.map(c => c.key));
+    const fld = (k, type) => input('ce_' + k, P(TERM_LABEL[k][0], TERM_LABEL[k][1]), String(t[k]), type);
+    const inc = Object.keys(RULES.incoterms).filter(k => d.deal.transport !== 'road' || RULES.incoterms[k].road_ok);
+    let art = '';
+    const clauseRows = all.filter(c => !c.locked).map(c => {
+      const head = c.article.ru !== art ? `<h2 class="h2">${esc(P(c.article.en, c.article.ru))}</h2>` : ''; art = c.article.ru;
+      const open = ceOpen.has(c.id);
+      return head + `<details class="more ce" data-ce="${c.id}"${open ? ' open' : ''}><summary><span class="ce-n">${c.id}</span><span class="ce-t">${esc(P(c.en, c.ru))}</span>${changed.has(c.id) ? pill(P('Changed', 'Изменён'), 'wait') : ''}</summary>${ceText(`ce_c:${c.id}:ru`, P('Russian text', 'Текст на русском'), c.ru, 'ru')}${ceText(`ce_c:${c.id}:en`, P('English text', 'Текст на английском'), c.en, 'en')}</details>`; }).join('');
+    const fail = () => ceTry().err || '';
+    return [
+      { h: P('Main terms', 'Основные условия'), sub: P('Goods, prices, total and currency come from the accepted offer and stay as they are.', 'Товары, цены, сумма и валюта взяты из принятого предложения и не меняются.'),
+        body: select('ce_payment_preset', P(TERM_LABEL.payment_preset[0], TERM_LABEL.payment_preset[1]), RULES.payment_presets.map(p => [p.id, UI.preset(p.id)]), t.payment_preset) +
+          row(select('ce_incoterms', 'Incoterms', inc.map(k => [k, k]), t.incoterms), fld('delivery_date', 'date')) + fld('delivery_place') + fld('min_remaining_pct', 'number') +
+          fld('law') + fld('arbitration') + fld('seat'), check: fail },
+      { h: P('Clauses', 'Пункты договора'), sub: P('Open a clause to change it. Fill in both languages. Clauses built from the main terms are not listed.', 'Откройте пункт, чтобы изменить его. Нужны оба языка. Пункты, которые собираются из основных условий, здесь не показаны.'),
+        body: clauseRows + `<h2 class="h2">${esc(P('Article 15. Additional Terms', 'Статья 15. Дополнительные условия'))}</h2>` +
+          extra.map((x, i) => `<div class="ce-x"><p class="small" style="margin:0 0 8px">15.${i + 1}</p>${ceText(`ce_x:${i}:ru`, P('Russian text', 'Текст на русском'), x.ru, 'ru')}${ceText(`ce_x:${i}:en`, P('English text', 'Текст на английском'), x.en, 'en')}</div>`).join('') +
+          (extra.length ? `<p class="small" style="margin:0 0 12px">${esc(P('To remove a term, clear both fields.', 'Чтобы убрать условие, очистите оба поля.'))}</p>` : '') +
+          (extra.length < 10 ? `<div class="acts" style="margin:0 0 24px"><button type="button" class="btn btn-secondary" data-ceadd="${extra.length + 1}">${esc(P('Add a term', 'Добавить условие'))}</button></div>` : ''),
+        check: () => { const g = ceTry(); return g.err || (g.list.length ? '' : P('Nothing has changed yet.', 'Пока ничего не изменено.')); } },
+      { h: P('Check the changes', 'Проверьте правки'), sub: forLawyer ? P('Your colleague decides whether to send this to the other side.', 'Коллега решит, отправлять ли это второй стороне.') : P(`The other side sees this as version ${v + 1}. Both sides approve it again.`, `Вторая сторона увидит это как версию ${v + 1}. Обе стороны согласуют её заново.`),
+        body: (got.err ? `<p class="note">${esc(got.err)}</p>` : changesHtml(got.list)) + area('ce_note', forLawyer ? P('Comment for your colleague, optional', 'Комментарий для коллеги, можно пропустить') : P('Comment for the other side, optional', 'Комментарий для второй стороны, можно пропустить'), '', 1000),
+        final: forLawyer ? P('Send to colleague', 'Отправить коллеге') : P(`Send version ${v + 1}`, `Отправить версию ${v + 1}`),
+        run: () => {
+          const g = ceTry(); if (g.err) { UI.toast(g.err, true); return false; }
+          const patch = cePatch(), note = val('ce_note', '');
+          const ok = submitting([mine('ce_')], () => forLawyer ? run('decideReview', { review_id: arg, ok: false, note, patch }, P('Suggested changes sent', 'Правки отправлены коллеге'))
+            : run('updateContract', { base_version: v, note, patch }, P(`Version ${v + 1} sent. Both sides approve it now.`, `Версия ${v + 1} отправлена. Теперь её согласуют обе стороны.`)));
+          if (ok) ceOpen.clear();
+          return ok;
+        } }
+    ];
+  }
   const FLOWS = {
+    editcontract: () => ceSteps('editcontract', null),
+    suggest: id => { const v = W && (W.reviews || []).find(x => x.id === id), doc = v && TEAM.docOf(W, v.kind, v.doc_id); return v && v.kind === 'contract' && v.status === 'REQUESTED' && doc && doc.version === v.version ? ceSteps('suggest', id) : null; },
     /* products and quantities on one screen, then delivery and payment; choosing suppliers follows */
     rfq: () => {
       const lineFields = i => { const l = basket[i];
@@ -675,11 +787,11 @@
       const d = DL(); if (!d || d.contract.status === 'AGREED') return null;
       const cf = DEAL.contractFields(d);
       const appr = ['supplier', 'buyer'].map(r => `${n(MARKET.actorName(W, r))}: ${d.contract.approvals[r] === d.contract.version ? P('approved', 'согласовал') : P('not yet', 'ещё нет')}`).join('; ');
-      return [{ h: P(`Approve contract ${d.contract.number}?`, `Согласовать договор ${d.contract.number}?`), sub: P(`Version ${d.contract.version}. Nothing was typed twice.`, `Версия ${d.contract.version}. Ничего не вводилось заново.`),
-        body: kv([[P('Supplier', 'Поставщик'), n(cf.supplier_name)], [P('Buyer', 'Покупатель'), n(cf.buyer_name)], [P('Contract value', 'Сумма договора'), money(d.deal.frame_limit, d.deal.currency)],
+      return [{ h: P(`Approve contract ${d.contract.number}?`, `Согласовать договор ${d.contract.number}?`), sub: d.contract.version > 1 ? '' : P('Version 1. Nothing was typed twice.', 'Версия 1. Ничего не вводилось заново.'),
+        body: newVersions().map(versionHtml).join('') + kv([[P('Supplier', 'Поставщик'), n(cf.supplier_name)], [P('Buyer', 'Покупатель'), n(cf.buyer_name)], [P('Contract value', 'Сумма договора'), money(d.deal.frame_limit, d.deal.currency)],
           [P('Delivery', 'Поставка'), `${d.deal.incoterms}, ${n(d.deal.delivery_place)}`], [P('Payment', 'Оплата'), UI.preset(d.deal.payment_preset)], [P('Approvals', 'Согласования'), appr]]),
-        below: docLink('contract', '', P('Read the full contract', 'Прочитать договор')),
-        final: P('Approve contract', 'Согласовать договор'), run: () => run('approveContract', {}, P('You approved the contract', 'Договор согласован с вашей стороны')) }];
+        below: docLink('contract', '', P('Read the full contract', 'Прочитать договор')) + ` <button type="button" class="textlink" data-start="editcontract">${esc(P('Change the contract', 'Изменить договор'))}</button>`,
+        final: P('Approve contract', 'Согласовать договор'), run: () => run('approveContract', { version: d.contract.version }, P('You approved the contract', 'Договор согласован с вашей стороны')) }];
     },
     contractreg: () => {
       const d = DL(); if (!d || !myRole()) return null;
@@ -702,7 +814,7 @@
       const doc = TEAM.docOf(W, v.kind, v.doc_id); if (!doc || !doc.open || doc.version !== v.version) return null;
       const no = val('rv_ok', 'yes') === 'no';
       return [{ h: P(`Review ${docLabel(v)}`, `Проверка: ${docLabel(v)}`), sub: P(`Version ${v.version}.`, `Версия ${v.version}.`) + (v.comment ? ' ' + v.comment : ''),
-        body: `<p style="margin:0 0 20px">${docLink(v.kind === 'contract' ? 'contract' : 'spec', v.doc_id, P('Read the document', 'Прочитать документ'))}</p>` +
+        body: `<p style="margin:0 0 20px">${docLink(v.kind === 'contract' ? 'contract' : 'spec', v.doc_id, P('Read the document', 'Прочитать документ'))}${v.kind === 'contract' ? ` <button type="button" class="textlink" data-start="suggest" data-arg="${esc(v.id)}">${esc(P('Suggest your own wording', 'Предложить свой текст'))}</button>` : ''}</p>` +
           select('rv_ok', P('Your answer', 'Ваш ответ'), [['yes', P('Approve', 'Согласовать')], ['no', P('Ask for changes', 'Попросить правки')]], 'yes') + area('rv_note', P('Comment for your colleague', 'Комментарий для коллеги'), ''),
         final: P('Send answer', 'Отправить ответ'), run: () => { const ok = val('rv_ok', 'yes') === 'yes', note = val('rv_note', ''); return submitting([mine('rv_')], () => run('decideReview', { review_id: v.id, ok, note }, ok ? P('Document approved', 'Документ согласован') : P('Changes requested', 'Правки запрошены'))); } }];
     },
@@ -711,9 +823,10 @@
       if (!v || v.status !== 'CHANGES' || !can('cancelReview')) return null;
       const doc = TEAM.docOf(W, v.kind, v.doc_id); if (!doc || !doc.open || doc.version !== v.version) return null;
       return [{ h: P('The lawyer asks for changes', 'Юрист просит правки'), sub: v.decided_by && v.decided_by.name ? n(v.decided_by.name) : '',
-        body: `<p class="note">${esc(v.note)}</p>` + kv([[P('Document', 'Документ'), docLabel(v)]]) + `<p class="small" style="margin:0 0 24px">${esc(P('Agree the change with the other side in Messages, then send the document to the lawyer again.', 'Договоритесь о правке со второй стороной в сообщениях, затем отправьте документ юристу ещё раз.'))}</p>`,
+        body: (v.note ? `<p class="note">${esc(v.note)}</p>` : '') + (v.changes ? changesHtml(v.changes) : '') + kv([[P('Document', 'Документ'), docLabel(v)]]) + (v.kind === 'contract' ? '' : `<p class="small" style="margin:0 0 24px">${esc(P('Agree the change with the other side in Messages, then send the document to the lawyer again.', 'Договоритесь о правке со второй стороной в сообщениях, затем отправьте документ юристу ещё раз.'))}</p>`),
         below: `<button type="button" class="textlink" data-start="askreview" data-arg="${esc(v.kind + ':' + v.doc_id)}">${esc(P('Send to the lawyer again', 'Отправить юристу ещё раз'))}</button> <button type="button" class="textlink" data-unreview="${esc(v.id)}">${esc(P('Go on without this review', 'Продолжить без этой проверки'))}</button>`,
-        final: P('Open messages', 'Открыть сообщения'), run: () => ({ screen: 'sec', sec: 'messages' }) }];
+        final: v.kind !== 'contract' ? P('Open messages', 'Открыть сообщения') : v.patch ? P('Use this wording', 'Взять этот текст') : P('Change the contract', 'Изменить договор'),
+        run: () => { if (v.kind !== 'contract') return { screen: 'sec', sec: 'messages' }; if (v.patch) ceLoad(v.patch); return { flow: 'editcontract', step: v.patch ? 2 : 0 }; } }];
     },
     /* the company's admin adds a person; TWH sends no email, so the link is copied and passed on */
     invite: () => {
@@ -930,12 +1043,12 @@
   }
   /* ---------- legal review, on the contract and specification pages ---------- */
   function reviewPanel(kind, id){
-    const doc = TEAM.docOf(W, kind, id), r = doc && TEAM.reviewOf(W, acting, kind, id);
+    const doc = TEAM.docOf(W, kind, id), r = doc && TEAM.reviewOf(W, acting, kind, id), old = !r && doc && doc.open && TEAM.olderReview(W, acting, kind, id);
     const ask = doc && doc.open && can('requestReview') && myRole();
     if (!r && !ask) return '';
     const st = r && { REQUESTED: [P('Waiting for the lawyer', 'Ждёт юриста'), 'wait'], APPROVED: [P('Lawyer approved', 'Юрист согласовал'), 'ok'], CHANGES: [P('Changes requested', 'Нужны правки'), 'act'] }[r.status];
     const again = !r || r.status === 'CHANGES';
-    return panel(P('Legal review', 'Проверка юристом'), (r ? pairs([[P('Status', 'Статус'), pill(st[0], st[1]), true], [P('Asked by', 'Запросил'), n(r.requested_by.name)], [P('Lawyer', 'Юрист'), r.decided_by ? n(r.decided_by.name) : ''], [P('Comment', 'Комментарий'), r.note]]) : `<p class="small" style="margin:0 0 12px">${esc(P('Optional. Only your company sees it.', 'По желанию. Видит только ваша компания.'))}</p>`) +
+    return panel(P('Legal review', 'Проверка юристом'), (r ? pairs([[P('Status', 'Статус'), pill(st[0], st[1]), true], [P('Asked by', 'Запросил'), n(r.requested_by.name)], [P('Lawyer', 'Юрист'), r.decided_by ? n(r.decided_by.name) : ''], [P('Comment', 'Комментарий'), r.note]]) : `<p class="small" style="margin:0 0 12px">${esc(old ? P(`Your lawyer answered on version ${old.version}. Version ${doc.version} has not been reviewed.`, `Юрист ответил по версии ${old.version}. Версию ${doc.version} он не проверял.`) : P('Optional. Only your company sees it.', 'По желанию. Видит только ваша компания.'))}</p>`) +
       (ask ? `<div class="acts" style="margin:0 0 16px">${again ? `<button type="button" class="btn btn-secondary" data-start="askreview" data-arg="${esc(kind + ':' + (id || ''))}">${esc(r ? P('Send again', 'Отправить ещё раз') : P('Send to lawyer', 'Отправить юристу'))}</button>` : ''}${r && r.status !== 'APPROVED' ? `<button type="button" class="textlink" data-unreview="${esc(r.id)}">${esc(P('Cancel the review', 'Снять запрос'))}</button>` : ''}</div>` : ''));
   }
   /* ---------- messages: the other side of the deal, and your own team ---------- */
@@ -1040,6 +1153,7 @@
     const m = r.matches.find(x => x.supplier_id === o.supplier_id) || { score: 0 };
     const prods = o.product_ids.map(id => W.catalog.find(p => p.id === id));
     const sup = MARKET.company(W, o.supplier_id), buy = MARKET.company(W, r.buyer_id), cur = r.currency;
+    const D = DL().deal, t = DEAL.contractTerms(DL()), from = (src, ...keys) => { const v = DEAL.editedIn(DL(), ...keys); return v ? ` (contract change, version ${v})` : ` (${src})`; };
     return [
       ['Supplier', `${n(sup.name)}, match score ${m.score} of 100 (supplier matching, ${o.ref})`],
       ['Goods and HS codes', prods.map(p => `${n(p.name)} (${p.hs})`).join('; ') + ` (supplier catalog, ${o.ref})`],
@@ -1048,12 +1162,12 @@
       ['Prices', r.lines.map((l, k) => `${money(o.prices[k], cur)} per ${n(l.unit)}`).join('; ') + ` (${o.ref})`],
       ['Contract value', `${money(o.total, cur)} (${o.ref})`],
       ['Shipping time', `${days(o.lead_time_days)}, by ${date(o.ship_by)} (${o.ref})`],
-      ['Incoterms and delivery place', `${r.incoterms}, ${n(r.delivery_place)} (${r.ref})`],
-      ['Law and arbitration', `${n(r.destination_country)}, route rules (${r.ref}, TWH rules)`],
-      ['Currency and payment terms', `${cur}, ${UI.preset(r.payment_preset)} (${r.ref})`],
-      ['Shipping documents', r.documents.map(UI.docName).join('; ') + ` (${r.ref}, TWH rules)`],
+      ['Incoterms and delivery place', `${D.incoterms}, ${n(D.delivery_place)}` + from(r.ref, 'incoterms', 'delivery_place')],
+      ['Law and arbitration', (DEAL.editedIn(DL(), 'law', 'arbitration', 'seat') ? [t.law, t.arbitration, t.seat].join('; ') : `${n(r.destination_country)}, route rules`) + from(r.ref + ', TWH rules', 'law', 'arbitration', 'seat')],
+      ['Currency and payment terms', `${cur}, ${UI.preset(D.payment_preset)}` + from(r.ref, 'payment_preset')],
+      ['Shipping documents', (DEAL.editedIn(DL(), 'incoterms') ? MARKET.defaultDocuments(D.route, D.incoterms) : r.documents).map(UI.docName).join('; ') + from(r.ref + ', TWH rules', 'incoterms')],
       ['Quality requirements', (r.compliance.map(c => UI.comp(c)).join('; ') || 'none') + ` (${r.ref})`],
-      ['Shelf life', `${W.deal.contract.terms.shelf_life_value} months, the shortest of the goods, at least 75% left (supplier catalog)`],
+      ['Shelf life', `${W.deal.contract.terms.shelf_life_value} months, the shortest of the goods, at least ${t.min_remaining_pct}% left` + from('supplier catalog', 'min_remaining_pct')],
       ['Company details', `${n(sup.name)}, IBAN ${sup.iban}; ${n(buy.name)} (company registration)`]
     ];
   }
@@ -1323,13 +1437,14 @@
     const cur = d.deal.currency;
     if (key === d.contract.number) {
       const src = sources();
-      return itemHead(P('Contract ', 'Договор ') + d.contract.number, { st: UI.status('contract', d.contract.status), tone: movesFor('contract/' + key) ? 'act' : toneOf(d.contract.status) }, movesFor('contract/' + key) + docBtn('contract', '', P('Open contract', 'Открыть договор')), tile('contract')) +
+      return itemHead(P('Contract ', 'Договор ') + d.contract.number, { st: UI.status('contract', d.contract.status), tone: movesFor('contract/' + key) ? 'act' : toneOf(d.contract.status) }, movesFor('contract/' + key) + docBtn('contract', '', P('Open contract', 'Открыть договор')) + (d.contract.status !== 'AGREED' && myRole() ? `<button type="button" class="btn btn-secondary" data-start="editcontract">${esc(P('Change', 'Изменить'))}</button>` : ''), tile('contract')) +
         pairs([
           ['#', P('Terms', 'Условия')],
           [P('Number', 'Номер'), `${d.contract.number}, ${P('version', 'версия')} ${d.contract.version}`],
           [P('Contract value', 'Сумма договора'), money(d.deal.frame_limit, cur)],
           [P('Payment', 'Оплата'), `${cur}, ${UI.preset(d.deal.payment_preset)}`],
           [P('Delivery', 'Поставка'), `${d.deal.incoterms}, ${n(d.deal.delivery_place)}`],
+          [P('Delivery by', 'Поставка до'), date(d.contract.terms.delivery_date)],
           [P('Created', 'Создан'), date(d.deal.created_at)],
           (d.contract.reg_number || DEAL.needsContractReg(d)) && [P('Bank registration No.', 'Учётный номер'), (d.contract.reg_number ? esc(d.contract.reg_number) : esc(P('not added yet', 'ещё не указан'))) +
             (myRole() && d.contract.reg_number ? ` <button type="button" class="textlink inl" data-start="contractreg">${esc(P('Change', 'Изменить'))}</button>` : ''), true],
@@ -1339,6 +1454,7 @@
           ['#', P('Approvals', 'Согласование')],
         ].concat(approvals(d.contract.approvals, d.contract.version))) +
         reviewPanel('contract', '') +
+        (history().length ? panel(P('Changes', 'Правки'), history().slice().reverse().map(versionHtml).join('')) : '') +
         (src.length ? `<details class="more pmore"><summary>${icon('info')}<span>${esc(P('Where the data came from', 'Откуда взялись данные'))}</span>${icon('chev', 'chev')}</summary>${kv(src)}</details>` : '') +
         (d.specs.length ? panel(P('Specifications', 'Спецификации'), openRows(d.specs.map(sp => ({ href: 'contract/' + specKey(sp), ic: 'spec', t1: P('Specification No. ', 'Спецификация №') + sp.number, st: UI.status('spec', sp.status), tone: toneOf(sp.status), e1: money(DEAL.specTotal(sp), cur) })))) : '');
     }
@@ -1705,7 +1821,7 @@
   }
   /* Buttons this person's role does not have are not shown. The server refuses them anyway. */
   const FLOW_CMD = { rfq: 'createRFQ', send: 'sendRFQ', compare: 'acceptOffer', offer: 'submitOffer', decline: 'declineRFQ', contract: 'approveContract', contractreg: 'setContractReg', spec: 'approveSpec', pay: 'markPaymentSent',
-    confirm: 'confirmPayment', bank: 'connectBank', sync: 'bankSync', ship: 'issueCMR', deliver: 'confirmDelivery', product: 'addProduct', askreview: 'requestReview', changes: 'cancelReview', review: 'decideReview' };
+    confirm: 'confirmPayment', bank: 'connectBank', sync: 'bankSync', ship: 'issueCMR', deliver: 'confirmDelivery', product: 'addProduct', editcontract: 'updateContract', suggest: 'decideReview', askreview: 'requestReview', changes: 'cancelReview', review: 'decideReview' };
   const canStart = flow => !FLOW_CMD[flow] || can(FLOW_CMD[flow]);
   function prune(pane){
     if (!signedIn()) return;
@@ -1743,6 +1859,7 @@
     if (waiting) return;
     const steps = flowSteps(); if (!steps) { finish(-1); return; }
     const s = steps[ui.step];
+    if (!s) { ui.step = 0; render(0); return; }   // the other side changed the contract meanwhile
     if (s.check) { const err = s.check(); if (err) { UI.toast(err, true); return; } }
     if (!s.final) { ui.step += 1; render(1, true); return; }
     const from = ui.from;
@@ -1967,6 +2084,7 @@
       OFFER_ACCEPTED: [`${x} accepted your offer`, `«${x}» принимает ваше предложение`],
       OFFER_REJECTED: [`${x} rejected your offer`, `«${x}» отклоняет ваше предложение`],
       RFQ_DECLINED: [`${x} declined the request`, `«${x}» отказывается от запроса`],
+      CONTRACT_UPDATED: [`${x} changed the contract`, `«${x}» меняет договор`],
       CONTRACT_APPROVED: [`${x} approved the contract`, `«${x}» согласует договор`],
       CONTRACT_AGREED: ['The contract is agreed', 'Договор согласован'],
       CONTRACT_REGISTERED: [`${x} added the contract registration number`, `«${x}» указывает учётный номер договора`],
@@ -2011,6 +2129,8 @@
     if (ds.nudge) { if (run('nudge', {}, P('Reminder sent. It is in Messages.', 'Напоминание отправлено, оно в сообщениях.'))) render(0); return; }
     if (ds.post) { post(ds.post); return; }
     if (ds.unreview) { if (run('cancelReview', { review_id: ds.unreview }, P('Review cancelled', 'Запрос снят'))) { if (ui.screen === 'flow') finish(-1); else render(0); } return; }
+    if (ds.cedrop) { ceClear(); render(0); return; }
+    if (ds.ceadd) { drafts[dk('ce_xn')] = Number(ds.ceadd); render(0); const el = $(`ce_x:${Number(ds.ceadd) - 1}:ru`); if (el) el.focus(); return; }
     if (ds.copyinvite) { const el = $('inviteLink'); if (el) { el.select(); (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).then(() => UI.toast(P('Link copied', 'Ссылка скопирована')), () => UI.toast(P('Copy the selected link', 'Скопируйте выделенную ссылку'))); } return; }
     if (ds.actas) { acting = ds.actas; ui = { screen: 'home' }; render(1); UI.toast(P('You now act as ', 'Вы действуете как ') + cname(acting)); return; }
     if (ds.doc) { DOCS[ds.doc](ds.id); return; }
@@ -2041,6 +2161,7 @@
     const k = t.dataset.k; if (!k) return;
     if (marks()[k]) { delete drafts.g_ff[k]; const w = t.closest('.field'); const m = w && w.querySelector('[data-ff]'); if (m) m.remove(); }
     if (t.type === 'radio') { if (!t.checked) return; drafts[dk(k)] = t.value; $('stage').querySelectorAll(`input[name="${t.name}"]`).forEach(x => { const li = x.closest('li'); if (li) li.classList.toggle('on', x.checked); }); saveSoon(); return; }
+    if (k.startsWith('ce_') && !ceTouched() && DL()) drafts[dk('ce_base')] = DL().contract.version;
     drafts[dk(k)] = t.type === 'checkbox' ? t.checked : t.value;
     if (k === 'r_route' || k === 'r_inc') { const el = $('r_docs'); if (el) el.textContent = P('Shipping documents for this route: ', 'Документы к отгрузке по маршруту: ') + docsFor(val('r_route', 'UZ'), val('r_inc', 'DAP')).join('; '); }
     if (k === 'r_pay') { const h = $('stage').querySelector('[data-hint="r_pay"]'); if (h) h.textContent = UI.preset(t.value, true); }
@@ -2049,6 +2170,7 @@
   }
   $('stage').addEventListener('input', onInput);
   $('stage').addEventListener('change', onInput);
+  $('stage').addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.ce; if (id && !e.target.closest('.leaving')) { if (e.target.open) ceOpen.add(id); else ceOpen.delete(id); } }, true);
   $('stage').addEventListener('change', e => { const t = e.target; if (t.id === 'tplFile') onTplFile(t.files && t.files[0]); if (t.id === 'buyFile') onBuyFile(t.files && t.files[0]); });
   PREFILL.zone($('stage'), files => { window.__prefill = regFiles(files); });
   // Local mode: the company you act as, in the header.

@@ -70,11 +70,16 @@ function decideReview(state, companyId, user, args, now) {
   const r = openReview(w, companyId, args.review_id);
   if (r.status !== 'REQUESTED') fail('Эта проверка уже завершена.');
   const note = text(args.note, true);
-  if (!args.ok && !note) fail('Напишите, что нужно исправить.');
+  // Юрист может сразу предложить текст: координатор откроет его в редакторе договора и отправит второй стороне.
+  if (!args.ok && args.patch && r.kind === 'contract') {
+    const changes = TD.contractChanges(w.deal, args.patch, now);
+    if (changes.length) { r.patch = args.patch; r.changes = changes; }
+  }
+  if (!args.ok && !note && !r.changes) fail('Напишите, что нужно исправить.');
   r.status = args.ok ? 'APPROVED' : 'CHANGES';
   r.note = note; r.decided_by = who(user); r.decided_at = now;
   log(w, companyId, args.ok ? 'REVIEW_APPROVED' : 'REVIEW_CHANGES', r.ref,
-    args.ok ? `Юрист согласовал ${r.ref}, версия ${r.version}` : `Юрист просит правки в ${r.ref}: ${note}`, now);
+    args.ok ? `Юрист согласовал ${r.ref}, версия ${r.version}` : `Юрист просит правки в ${r.ref}${note ? ': ' + note : ''}`, now);
   return w;
 }
 function cancelReview(state, companyId, user, args, now) {
@@ -84,6 +89,12 @@ function cancelReview(state, companyId, user, args, now) {
   r.status = 'CANCELLED';
   log(w, companyId, 'REVIEW_CANCELLED', r.ref, `Запрос на проверку ${r.ref} снят`, now);
   return w;
+}
+/* Последний ответ юриста по прежней версии: он на новую не распространяется. */
+function olderReview(w, companyId, kind, id) {
+  const doc = docOf(w, kind, id);
+  return (doc && (w.reviews || []).filter(r => r.company_id === companyId && r.kind === kind && (r.doc_id || '') === (id || '') &&
+    r.version < doc.version && r.decided_at).pop()) || null;
 }
 /* Перед согласованием документа своей стороной. */
 function ensureReviewed(w, companyId, kind, id) {
@@ -131,7 +142,7 @@ function dueOf(w, a) {
   }
   if (a.kind === 'ship') return (d.specs.find(x => x.id === a.id) || {}).delivery_date || '';
   if (a.kind === 'deliver') { const c = d.cmrs.find(x => x.id === a.id), sp = c && d.specs.find(x => x.id === c.spec_id); return sp ? sp.delivery_date : ''; }
-  if (a.kind === 'approve_contract') return plus(d.deal.created_at, 3);
+  if (a.kind === 'approve_contract') return plus(d.contract.version_at || d.deal.created_at, 3);
   if (a.kind === 'approve_spec') { const sp = d.specs.find(x => x.id === a.id); return sp ? plus(sp.date, 3) : ''; }
   return '';
 }
@@ -180,14 +191,14 @@ function nextActions(w, companyId, memberRole) {
     const kind = a.kind === 'approve_contract' ? 'contract' : a.kind === 'approve_spec' ? 'spec' : '';
     const r = kind ? reviewOf(w, companyId, kind, kind === 'spec' ? a.id : '') : null;
     if (r && r.status === 'REQUESTED') { if (!out.some(x => x.kind === 'review' && x.id === r.id)) out.push({ kind: 'wait', text: 'Документ на проверке у юриста.' }); }
-    else if (r && r.status === 'CHANGES') out.push({ kind: 'review_changes', id: r.id, text: `Юрист просит правки в ${r.ref}: ${r.note}` });
+    else if (r && r.status === 'CHANGES') out.push({ kind: 'review_changes', id: r.id, text: `Юрист просит правки в ${r.ref}${r.note ? ': ' + r.note : ''}` });
     else out.push(a);
   });
   if (lawyer && !out.length) out.push({ kind: 'wait', text: 'Документов на проверку нет.' });
   return out;
 }
 
-const TEAM = { REVIEW_STATUS_RU, docOf, reviewOf, requestReview, decideReview, cancelReview, ensureReviewed,
+const TEAM = { REVIEW_STATUS_RU, docOf, reviewOf, olderReview, requestReview, decideReview, cancelReview, ensureReviewed,
   postMessage, messages, dueOf, daysLeft, partnerOf, partnerStep, canNudge, lastNudge, nudge, nextActions };
 if (typeof module !== 'undefined' && module.exports) module.exports = TEAM;
 if (typeof globalThis !== 'undefined') globalThis.TEAM = TEAM;

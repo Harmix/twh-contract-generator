@@ -61,6 +61,14 @@ ok('проверка запрошена', r.status === 200 && r.body.data.review
 ok('координатор не отвечает за юриста', (await cmd(sup, 'decideReview', { review_id: 'rev1', ok: true })).status === 403);
 r = await cmd(law2, 'decideReview', { review_id: 'rev1', ok: true });
 ok('юрист отвечает', r.status === 200 && r.body.data.reviews[0].status === 'APPROVED');
+r = await cmd(buy, 'updateContract', { base_version: 1, note: 'Просим 50 на 50', patch: { payment_preset: '50_50', frame_limit: 1 } });
+ok('правка договора: новая версия, лишнее поле отброшено', r.status === 200 && r.body.data.deal.contract.version === 2 && r.body.data.deal.deal.payment_preset === '50_50' && r.body.data.deal.deal.frame_limit > 1, r.body.message);
+ok('поставщик видит, что изменилось', (await api('GET', '/api/workspace', sup)).body.data.deal.contract.history[0].note === 'Просим 50 на 50');
+r = await cmd(sup, 'approveContract', { version: 1 });
+ok('старую версию согласовать нельзя, приходит новая', r.status === 400 && r.body.data.deal.contract.version === 2, r.body.message);
+r = await Promise.all([cmd(sup, 'updateContract', { base_version: 2, patch: { seat: 'Астана' } }), cmd(buy, 'updateContract', { base_version: 2, patch: { seat: 'Ташкент' } })]);
+ok('из двух одновременных правок проходит одна', r.map(x => x.status).sort().join() === '200,400', r.map(x => x.body.message));
+ok('юрист договор второй стороне не отправляет', (await cmd(law2, 'updateContract', { base_version: 3, patch: { seat: 'X' } })).status === 403);
 ok('чужая сделка не видна', (await api('GET', '/api/workspace', rival)).body.data.deal === null);
 
 group('Команда компании и приглашения');

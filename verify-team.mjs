@@ -50,13 +50,13 @@ ok('проигравший не видит сделку, но знает, что
 ok('и не видит сумму договора', !JSON.stringify(out).includes(String(w.deal.deal.frame_limit)));
 ok('и получает понятное ожидание', /другим поставщиком/.test(M.nextActions(out, RIVAL)[0].text));
 ok('стороны видят реквизиты друг друга', C.view(w, BUY).companies.find(c => c.id === SUP).iban === 'KZ123456789012345678');
-throws('чужая компания не согласует договор', () => C.run(w, as(RIVAL), 'approveContract', {}, at(3)), 'не участвует');
+throws('чужая компания не согласует договор', () => C.run(w, as(RIVAL), 'approveContract', { version: 1 }, at(3)), 'не участвует');
 ok('view не меняет исходные данные', w.deal && !w.deal_busy && w.rfqs[0].recipients.length === 2);
 
 group('Проверка юристом');
 ok('без запроса юрист ни в чём не участвует', T.nextActions(w, SUP, 'lawyer')[0].text === 'Документов на проверку нет.');
 go(as(SUP), 'requestReview', { kind: 'contract', comment: 'Посмотрите пункт 5.1' }, at(3));
-throws('пока юрист смотрит, согласовать нельзя', () => C.run(w, as(SUP), 'approveContract', {}, at(3)), 'на проверке');
+throws('пока юрист смотрит, согласовать нельзя', () => C.run(w, as(SUP), 'approveContract', { version: 1 }, at(3)), 'на проверке');
 throws('второй раз ту же версию не отправить', () => C.run(w, as(SUP), 'requestReview', { kind: 'contract' }, at(3)), 'уже проверяет');
 ok('у координатора вместо согласования ожидание', !T.nextActions(w, SUP, 'coordinator').some(a => a.kind === 'approve_contract'));
 ok('у юриста появился ход', T.nextActions(w, SUP, 'lawyer')[0].kind === 'review');
@@ -64,13 +64,13 @@ ok('вторая сторона проверку не видит', C.view(w, BUY
 throws('юрист чужой компании не отвечает', () => C.run(w, as(BUY, 'lawyer'), 'decideReview', { review_id: 'rev1', ok: true }, at(3)), 'не найдена');
 throws('правки без пояснения не принимаются', () => C.run(w, as(SUP, 'lawyer'), 'decideReview', { review_id: 'rev1', ok: false }, at(3)), 'что нужно исправить');
 go(as(SUP, 'lawyer', 'Нурланова'), 'decideReview', { review_id: 'rev1', ok: false, note: 'Нужна предоплата' }, at(3));
-throws('после просьбы о правках согласовать нельзя', () => C.run(w, as(SUP), 'approveContract', {}, at(3)), 'просит правки');
+throws('после просьбы о правках согласовать нельзя', () => C.run(w, as(SUP), 'approveContract', { version: 1 }, at(3)), 'просит правки');
 ok('координатор видит просьбу юриста', T.nextActions(w, SUP, 'coordinator').some(a => a.kind === 'review_changes' && a.text.includes('предоплата')));
 go(as(SUP), 'requestReview', { kind: 'contract' }, at(4));
 go(as(SUP, 'lawyer'), 'decideReview', { review_id: 'rev2', ok: true }, at(4));
-go(as(SUP), 'approveContract', {}, at(4));
+go(as(SUP), 'approveContract', { version: 1 }, at(4));
 ok('после согласия юриста договор согласован стороной', w.deal.contract.approvals.supplier === w.deal.contract.version);
-go(as(BUY), 'approveContract', {}, at(4));
+go(as(BUY), 'approveContract', { version: 1 }, at(4));
 throws('согласованный договор проверять нечего', () => C.run(w, as(SUP), 'requestReview', { kind: 'contract' }, at(4)), 'уже согласован');
 
 group('Переписка');

@@ -679,3 +679,17 @@ details.pmore>:not(summary){padding:12px 0 16px}
 .composer .field{margin-bottom:12px}
 .composer .field textarea{min-height:64px}
 .mrole{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+
+/* contract changes: what was removed and added, and the clause editor */
+.chg{list-style:none;margin:0 0 20px;padding:0}
+.chg li{padding:12px 0;border-top:1px solid var(--hairline)}
+.chg li:last-child{border-bottom:1px solid var(--hairline)}
+.chg p{margin:6px 0 0;font-size:14px;line-height:1.55;color:var(--body);overflow-wrap:anywhere}
+.chg p>b{font-weight:500;font-size:12px;color:var(--muted);margin-right:4px}
+.chg del{color:var(--muted);text-decoration:line-through}
+.chg ins{color:var(--ink);background:var(--accent-soft);text-decoration:none;border-radius:4px;padding:1px 3px}
+details.ce{margin:0;border-top:1px solid var(--hairline)}
+details.ce>summary{display:flex;align-items:center;gap:12px;width:auto;padding:12px 0;color:var(--ink);text-decoration:none}
+details.ce .ce-n{flex:none;width:36px;color:var(--muted)}
+details.ce .ce-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+details.ce+.h2{margin-top:28px}

@@ -229,6 +229,23 @@ function formatDate(iso, lang) {
 }
 const money = (v, cur) => (Number(v) || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (cur || '');
 
+/* Пункты, текст которых собирается из условий сделки (оплата, поставка, срок годности, реквизиты).
+ * Их меняют через сами условия, иначе текст договора разойдётся со счетами и графиком. */
+const LOCKED_CLAUSES = ['2.2', '3.1', '3.2', '3.3', '4.1', '4.2', '6.2', '7.1', '14.4'];
+const clauseId = b => { const m = b.type === 'p' && /^(\d{1,2}\.\d{1,2})\. /.exec(b.ru); return m ? m[1] : ''; };
+
+/* Все пункты договора по статьям, текст без номера: для редактора и сравнения версий. */
+function contractClauses(state) {
+  const out = [];
+  let art = null;
+  buildContract(state).blocks.forEach(b => {
+    if (b.type === 'h') art = { ru: b.ru, en: b.en };
+    const id = clauseId(b);
+    if (id && !id.startsWith('15.')) out.push({ id, article: art, ru: b.ru.slice(id.length + 2), en: b.en.slice(id.length + 2), locked: LOCKED_CLAUSES.includes(id) });
+  });
+  return out;
+}
+
 function buildContract(state) {
   const d = derive(state);
   const cur = state.currency || 'USD';
@@ -354,9 +371,9 @@ function buildContract(state) {
   P('12.1. Настоящий Договор регулируется КМКПТ (Вена, 1980). По вопросам, не урегулированным Конвенцией, применяются Принципы УНИДРУА 2016.',
     '12.1. This Contract is governed by the CISG (Vienna 1980). Matters not settled by the Convention are governed by the UNIDROIT Principles 2016.');
   T([
-    ['Применимое национальное право (субсидиарно) / Subsidiary national law', d.law.ru],
-    ['Арбитраж / Arbitration', d.arbitration.ru],
-    ['Место арбитража / Seat', d.seat.ru]
+    ['Применимое национальное право (субсидиарно) / Subsidiary national law', state.law || d.law.ru],
+    ['Арбитраж / Arbitration', state.arbitration || d.arbitration.ru],
+    ['Место арбитража / Seat', state.seat || d.seat.ru]
   ]);
   P('12.2. Срок досудебных переговоров — 30 (тридцать) календарных дней с даты письменной претензии.',
     '12.2. The pre-arbitration negotiation period is 30 (thirty) calendar days from the date of a written claim.');
@@ -378,6 +395,16 @@ function buildContract(state) {
     '14.3. The Contract is executed in two counterparts of equal legal force. The electronic version on the TradingWays Hub platform is the official one.');
   P(`14.4. Неотъемлемыми частями Договора являются: Приложение №1 (Спецификация), Приложение №2 (График поставок и платежей)${state.local_content ? ', Приложение №3 (Отчёт о местном содержании)' : ''}.`,
     `14.4. The following form integral parts of this Contract: Annex 1 (Specification), Annex 2 (Delivery and Payment Schedule)${state.local_content ? ', Annex 3 (Local Content Report)' : ''}.`);
+
+  /* Правки сторон из комнаты сделки: свой текст пункта вместо стандартного и дополнительные условия. */
+  if (state.clauses) b.forEach(x => {
+    const id = clauseId(x), own = id && !LOCKED_CLAUSES.includes(id) && state.clauses[id];
+    if (own) { x.ru = `${id}. ${own.ru}`; x.en = `${id}. ${own.en}`; }
+  });
+  if (state.extra && state.extra.length) {
+    H('Статья 15. Дополнительные условия', 'Article 15. Additional Terms');
+    state.extra.forEach((x, i) => P(`15.${i + 1}. ${x.ru}`, `15.${i + 1}. ${x.en}`));
+  }
 
   H('Реквизиты и подписи сторон', 'Details and Signatures of the Parties');
   T([
@@ -423,6 +450,6 @@ function buildContract(state) {
   return { blocks: b, derived: d, number: contractNumber(state) };
 }
 
-const ENGINE = { derive, buildContract, amountInWords, ruNumber, enNumber, contractNumber, formatDate };
+const ENGINE = { derive, buildContract, contractClauses, amountInWords, ruNumber, enNumber, contractNumber, formatDate };
 if (typeof module !== 'undefined' && module.exports) module.exports = ENGINE;
 if (typeof globalThis !== 'undefined') globalThis.ENGINE = ENGINE;

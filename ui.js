@@ -180,6 +180,7 @@ function docName(ru) {
 
 /* ---------- engine messages: exact sentences and patterns ---------- */
 const SENTENCES = [
+  ['Договор уже согласован. Изменения оформляются допсоглашением.', 'The contract is already agreed. Changes need an additional agreement.'],
   ['Внутри ЕАЭС импортной растаможки нет, разница между DAP и DDP на этом маршруте почти исчезает.', 'Inside the EAEU there is no import clearance, so DAP and DDP are almost the same on this route.'],
   ['Для пищевой продукции срок годности обязателен (ТР ТС 022/2011).', 'Food products need a shelf life (TR CU 022/2011).'],
   ['Сумма выше $50k. По гайду на таких суммах рекомендуется аккредитив или эскроу.', 'The total is above $50k. For this size the guide suggests a letter of credit or escrow.'],
@@ -248,9 +249,22 @@ const SENTENCES = [
   ['От второй стороны сейчас ничего не требуется.', 'Nothing is waiting on the other side now.'],
   ['Вы уже напоминали об этом шаге за последние сутки.', 'You already sent a reminder about this step in the last 24 hours.'],
   ['У вашей роли нет прав на это действие.', 'Your role cannot do this.'],
-  ['Дата указана неверно.', 'The date is not valid.']
+  ['Дата указана неверно.', 'The date is not valid.'],
+  ['Договор изменился, пока вы его правили. Посмотрите новую версию.', 'The contract changed while you were editing. Look at the new version.'],
+  ['Договор изменился. Прочитайте новую версию и согласуйте её.', 'The contract has changed. Read the new version, then approve it.'],
+  ['В договоре ничего не изменилось.', 'Nothing in the contract has changed.'],
+  ['Неизвестные условия оплаты.', 'Unknown payment terms.'],
+  ['Эти условия Incoterms не подходят для автотранспорта.', 'These Incoterms do not fit road transport.'],
+  ['Остаток срока годности: целое число от 1 до 100.', 'Shelf life left: a whole number from 1 to 100.'],
+  ['Срок поставки уже прошёл. Укажите дату в будущем.', 'The delivery date has passed. Pick a future date.'],
+  ['Заполните все условия договора.', 'Fill in all the contract terms.'],
+  ['Условие не длиннее 300 символов.', 'A term can be up to 300 characters.'],
+  ['Комментарий не длиннее 1000 символов.', 'A comment can be up to 1,000 characters.'],
+  ['Дополнительных условий может быть не больше 10.', 'There can be up to 10 additional terms.']
 ];
 const PATTERNS = [
+  [/^Пункт (\S+): нужен текст на русском и на английском\.$/, m => `Clause ${m[1]} needs both Russian and English text.`],
+  [/^Пункт (\S+): не длиннее 3000 символов\.$/, m => `Clause ${m[1]} can be up to 3,000 characters per language.`],
   [/^(\S+) \u2014 морской термин.*$/, m => `${m[1]} is a sea term and does not fit trucks. For trucks use EXW, FCA, DAP or DDP.`],
   [/^Банк просит запрашивать выписку не чаще раза в минуту\. Повторите через (\d+) с\.$/, m => `The bank allows one statement a minute. Try again in ${m[1]} s.`],
   [/^Отгрузка невозможна: (.*)$/, m => 'Shipping is blocked. ' + tr(m[1])],

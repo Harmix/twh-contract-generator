@@ -150,35 +150,116 @@ function contractFields(s) {
     payment_preset: d.payment_preset, route: d.route, transport: d.transport, incoterms: d.incoterms,
     delivery_place: d.delivery_place, delivery_date: t.delivery_date || '',
     shelf_life_value: t.shelf_life_value || 9, shelf_life_unit: 'months', min_remaining_pct: t.min_remaining_pct || 75,
-    contains_animal_products: !!t.contains_animal_products
+    contains_animal_products: !!t.contains_animal_products,
+    law: t.law || '', arbitration: t.arbitration || '', seat: t.seat || '',
+    clauses: s.contract.clauses || null, extra: s.contract.extra || []
   };
 }
 
-/* ---------- договор ---------- */
-const CONTRACT_EDITABLE = ['payment_preset', 'incoterms', 'currency', 'frame_limit', 'delivery_place', 'route'];
+/* ---------- договор ----------
+ * До согласования любая сторона может изменить условия или текст пункта. Каждая правка это новая
+ * версия, обе стороны согласуют её заново. Товары, цены, сумма и валюта приходят из принятого
+ * предложения и здесь не меняются. contract.history хранит, что изменилось в каждой версии. */
+const TERM_KEYS = ['payment_preset', 'incoterms', 'delivery_place', 'delivery_date', 'min_remaining_pct', 'law', 'arbitration', 'seat'];
+const CONTRACT_EDITABLE = [...TERM_KEYS, 'clauses', 'extra'];
+const TERM_RU = { payment_preset: 'оплата', incoterms: 'Incoterms', delivery_place: 'место поставки', delivery_date: 'срок поставки',
+  min_remaining_pct: 'остаток срока годности', law: 'применимое право', arbitration: 'арбитраж', seat: 'место арбитража' };
+const MAX_CLAUSE = 3000, MAX_EXTRA = 10, MAX_HISTORY = 50;
+const oneLine = v => (v == null || typeof v === 'object' ? '' : String(v)).replace(/\s+/g, ' ').trim();
+const sameText = (a, b) => (!a && !b) || !!(a && b && a.ru === b.ru && a.en === b.en);
 
-function updateContract(state, actor, patch, now) {
-  needRole(actor, ['supplier', 'buyer'], 'Изменение договора');
-  const s = clone(state);
-  if (s.specs.length) fail('Договор уже действует: по нему есть спецификации. Изменения оформляются допсоглашением.');
-  const changed = [];
-  for (const [k, v] of Object.entries(patch || {})) {
-    if (!CONTRACT_EDITABLE.includes(k)) fail('Поле нельзя менять в прототипе: ' + k);
-    const val = k === 'frame_limit' ? round2(v) : v;
-    if (s.deal[k] !== val) { s.deal[k] = val; changed.push(k); }
+/* Условия, как они действуют сейчас, в тех же ключах, что и правка. */
+function contractTerms(s) {
+  const f = contractFields(s), d = DE.derive(f);
+  return { payment_preset: f.payment_preset, incoterms: f.incoterms, delivery_place: f.delivery_place, delivery_date: f.delivery_date,
+    min_remaining_pct: f.min_remaining_pct, law: f.law || d.law.ru, arbitration: f.arbitration || d.arbitration.ru, seat: f.seat || d.seat.ru };
+}
+const contractClauses = s => DE.contractClauses(contractFields(s));
+
+function bilingual(v, label) {
+  const out = { ru: oneLine(v && v.ru), en: oneLine(v && v.en) };
+  if (!out.ru || !out.en) fail(`${label}: нужен текст на русском и на английском.`);
+  if (out.ru.length > MAX_CLAUSE || out.en.length > MAX_CLAUSE) fail(`${label}: не длиннее ${MAX_CLAUSE} символов.`);
+  return out;
+}
+/* Проверить правку и сравнить с действующим договором: [{ key, was, now }].
+ * key: ключ условия, номер пункта ('8.1') или номер дополнительного условия ('15.1'). */
+function contractChanges(s, patch, now) {
+  const cur = contractTerms(s), out = [];
+  for (const k of Object.keys(patch || {})) if (!CONTRACT_EDITABLE.includes(k)) fail('Поле нельзя менять в прототипе: ' + k);
+  TERM_KEYS.filter(k => patch[k] !== undefined).forEach(k => {
+    const v = k === 'min_remaining_pct' ? Number(patch[k]) : oneLine(patch[k]);
+    if (v === cur[k]) return;
+    if (k === 'payment_preset' && !Object.prototype.hasOwnProperty.call(SCHEDULES, v)) fail('Неизвестные условия оплаты.');
+    if (k === 'incoterms' && !(Object.prototype.hasOwnProperty.call(DR.incoterms, v) && (s.deal.transport !== 'road' || DR.incoterms[v].road_ok))) fail('Эти условия Incoterms не подходят для автотранспорта.');
+    if (k === 'min_remaining_pct' && !(Number.isInteger(v) && v >= 1 && v <= 100)) fail('Остаток срока годности: целое число от 1 до 100.');
+    if (k === 'delivery_date') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) fail('Дата указана неверно.');
+      if (v < day(now)) fail('Срок поставки уже прошёл. Укажите дату в будущем.');
+    }
+    if (typeof v === 'string' && !v) fail('Заполните все условия договора.');
+    if (typeof v === 'string' && v.length > 300) fail('Условие не длиннее 300 символов.');
+    out.push({ key: k, was: cur[k], now: v });
+  });
+  if (patch.clauses) {
+    const list = contractClauses(s);
+    Object.keys(patch.clauses).forEach(id => {
+      const c = list.find(x => x.id === id) || fail('Такого пункта в договоре нет: ' + id);
+      if (c.locked) fail(`Пункт ${id} собирается из условий сделки. Измените сами условия.`);
+      const v = bilingual(patch.clauses[id], 'Пункт ' + id), was = { ru: c.ru, en: c.en };
+      if (!sameText(v, was)) out.push({ key: id, was, now: v });
+    });
   }
-  if (!changed.length) return state;
-  s.contract.version += 1;
-  s.contract.status = 'IN_REVIEW';
-  s.contract.approvals = { supplier: null, buyer: null };
-  s.deal.status = 'CONTRACTING';
-  log(s, actor, 'CONTRACT_UPDATED', s.contract.number,
-    `${ACTORS[actor]} изменил договор (${changed.join(', ')}), версия ${s.contract.version}. Согласования сброшены.`, now);
-  return s;
+  if (patch.extra) {
+    if (!Array.isArray(patch.extra) || patch.extra.length > MAX_EXTRA) fail(`Дополнительных условий может быть не больше ${MAX_EXTRA}.`);
+    const old = s.contract.extra || [], next = patch.extra.map((x, i) => bilingual(x, 'Пункт 15.' + (i + 1)));
+    for (let i = 0; i < Math.max(old.length, next.length); i++)
+      if (!sameText(old[i], next[i])) out.push({ key: '15.' + (i + 1), was: old[i] || null, now: next[i] || null });
+  }
+  return out;
 }
 
-function approveContract(state, actor, now) {
+/* args: { base_version, note, by }. base_version: версия, которую человек видел, когда правил. */
+function updateContract(state, actor, patch, now, args) {
+  needRole(actor, ['supplier', 'buyer'], 'Изменение договора');
+  args = args || {};
+  if (state.specs.length || state.contract.status === 'AGREED') fail('Договор уже согласован. Изменения оформляются допсоглашением.');
+  if (args.base_version !== undefined && args.base_version !== state.contract.version) fail('Договор изменился, пока вы его правили. Посмотрите новую версию.');
+  const note = oneLine(args.note);
+  if (note.length > 1000) fail('Комментарий не длиннее 1000 символов.');
+  const changes = contractChanges(state, patch || {}, now);
+  if (!changes.length) return state;
+  const s = clone(state), c = s.contract;
+  const std = DE.contractClauses(Object.assign(contractFields(s), { clauses: null }));
+  changes.forEach(({ key, now: v }) => {
+    if (['payment_preset', 'incoterms', 'delivery_place'].includes(key)) s.deal[key] = v;
+    else if (TERM_KEYS.includes(key)) c.terms[key] = v;
+    else if (!key.startsWith('15.')) {
+      c.clauses = c.clauses || {};
+      if (sameText(std.find(x => x.id === key), v)) delete c.clauses[key]; else c.clauses[key] = v;
+    }
+  });
+  if (patch.extra) c.extra = patch.extra.map(x => ({ ru: oneLine(x.ru), en: oneLine(x.en) }));
+  // Спецификация №1 ещё не создана и ждёт согласования договора: срок и место у них общие.
+  const spec = s.origin && s.origin.pending_spec;
+  if (spec) changes.forEach(x => { if (x.key === 'delivery_place' || x.key === 'delivery_date') spec[x.key] = x.now; });
+  c.version += 1;
+  c.version_at = now;
+  c.status = 'IN_REVIEW';
+  c.approvals = { supplier: null, buyer: null };
+  c.history = (c.history || []).concat({ version: c.version, at: now, actor, by: String(args.by || '').slice(0, 120), note, changes }).slice(-MAX_HISTORY);
+  s.deal.status = 'CONTRACTING';
+  log(s, actor, 'CONTRACT_UPDATED', c.number,
+    `${ACTORS[actor]} изменил договор (${changes.map(x => TERM_RU[x.key] || 'п. ' + x.key).join(', ')}), версия ${c.version}. Согласования сброшены.`, now);
+  return s;
+}
+/* Последняя версия, в которой меняли это условие или пункт, или 0. */
+const editedIn = (s, ...keys) => ((s.contract.history || []).filter(h => h.changes.some(x => keys.includes(x.key))).pop() || { version: 0 }).version;
+
+/* version: версия, которую человек читал. Если договор уже изменили, согласовать его вслепую нельзя. */
+function approveContract(state, actor, now, version) {
   needRole(actor, ['supplier', 'buyer'], 'Согласование договора');
+  if (version !== undefined && version !== state.contract.version) fail('Договор изменился. Прочитайте новую версию и согласуйте её.');
   const s = clone(state);
   if (s.contract.status === 'AGREED') fail('Договор уже согласован.');
   s.contract.approvals[actor] = s.contract.version;
@@ -817,7 +898,7 @@ function templateValues(s, kind, id) {
 
 const DEAL = {
   DealError, ACTORS, SCHEDULES, PAYMENT_STATUS_RU, SPEC_STATUS_RU, CONTRACT_STATUS_RU, CMR_STATUS_RU,
-  createDeal, contractFields, updateContract, approveContract, setContractReg, needsContractReg, regParty,
+  createDeal, contractFields, contractTerms, contractClauses, contractChanges, editedIn, updateContract, approveContract, setContractReg, needsContractReg, regParty,
   createSpec, updateSpec, approveSpec,
   markPaymentSent, confirmPayment, confirmPaymentFromBank, issueCMR, confirmDelivery,
   shipmentBlockers, summary, nextActions, specTotal,

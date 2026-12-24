@@ -447,8 +447,8 @@ function dealCmd(state, actorId, fn) {
   w.deal = fn(w.deal, role);
   return w;
 }
-function approveContract(state, actorId, now) {
-  let w = dealCmd(state, actorId, (d, role) => MD.approveContract(d, role, now));
+function approveContract(state, actorId, now, version) {
+  let w = dealCmd(state, actorId, (d, role) => MD.approveContract(d, role, now, version));
   const d = w.deal;
   if (d.contract.status === 'AGREED' && d.origin && d.origin.pending_spec && !d.specs.length) {
     let nd = MD.createSpec(d, 'supplier', d.origin.pending_spec, now);
@@ -470,6 +470,9 @@ function contractSources(w) {
   const products = o.product_ids.map(id => w.catalog.find(p => p.id === id));
   const cur = r.currency;
   const sup = company(w, o.supplier_id), buy = company(w, r.buyer_id);
+  // условие, которое стороны изменили в самом договоре, берём из договора и называем версию
+  const d = w.deal.deal, t = MD.contractTerms(w.deal);
+  const from = (src, ...keys) => { const v = MD.editedIn(w.deal, ...keys); return v ? `Правка договора, версия ${v}` : src; };
   return [
     ['Поставщик', `${sup.name}, оценка подбора ${m.score}/100`, 'Подбор поставщиков → ' + o.ref],
     ['Товары и коды ТН ВЭД', products.map(p => `${p.name} (${p.hs})`).join('; '), 'Каталог поставщика → ' + o.ref],
@@ -478,12 +481,12 @@ function contractSources(w) {
     ['Цены', r.lines.map((l, k) => `${fmt2(o.prices[k])} ${cur}/${l.unit}`).join('; '), o.ref],
     ['Сумма договора', `${fmt2(o.total)} ${cur}`, o.ref],
     ['Срок отгрузки', `${o.lead_time_days} дн., до ${o.ship_by}`, o.ref],
-    ['Incoterms и место поставки', `${r.incoterms}, ${r.delivery_place}`, r.ref],
-    ['Направление, право и арбитраж', `${r.destination_country}: правила маршрута`, r.ref + ' → правила TWH'],
-    ['Валюта и условия оплаты', `${cur}, ${(MR.payment_presets.find(p => p.id === r.payment_preset) || {}).label}`, r.ref],
-    ['Документы к отгрузке', r.documents.join('; '), r.ref + ' → правила TWH'],
+    ['Incoterms и место поставки', `${d.incoterms}, ${d.delivery_place}`, from(r.ref, 'incoterms', 'delivery_place')],
+    ['Направление, право и арбитраж', MD.editedIn(w.deal, 'law', 'arbitration', 'seat') ? `${t.law}; ${t.arbitration}; ${t.seat}` : `${r.destination_country}: правила маршрута`, from(r.ref + ' → правила TWH', 'law', 'arbitration', 'seat')],
+    ['Валюта и условия оплаты', `${cur}, ${(MR.payment_presets.find(p => p.id === d.payment_preset) || {}).label}`, from(r.ref, 'payment_preset')],
+    ['Документы к отгрузке', (MD.editedIn(w.deal, 'incoterms') ? defaultDocuments(d.route, d.incoterms) : r.documents).join('; '), from(r.ref + ' → правила TWH', 'incoterms')],
     ['Требования к качеству', r.compliance.map(compRu).join('; ') || '—', r.ref],
-    ['Срок годности', `${w.deal.contract.terms.shelf_life_value} мес. (минимальный по товарам), остаток не менее 75%`, 'Каталог поставщика'],
+    ['Срок годности', `${w.deal.contract.terms.shelf_life_value} мес. (минимальный по товарам), остаток не менее ${t.min_remaining_pct}%`, from('Каталог поставщика', 'min_remaining_pct')],
     ['Реквизиты сторон', `${sup.name}, IBAN ${sup.iban}; ${buy.name}`, 'Регистрация компаний']
   ];
 }

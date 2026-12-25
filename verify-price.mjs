@@ -84,6 +84,21 @@ ok('весовой товар: 2,2 кг в коробе', pk(w, 'кг').per_box 
 ok('шт при коробе в кг: число коробов не выдумывается', pk(gl, 'шт').per_box === undefined && pk(gl, 'шт').net_box === 3.7);
 ok('поставщик исправил единицу: короб считается', pk(gl, 'кг').per_box === 3.7 && pk(pop, 'шт').per_box === 21 && pk(pop, 'шт').net_box === 2.835);
 
+group('«Вес нетто»: единицы или короба');
+const NH = (net, m3 = 'объем') => ['№ п/п', 'Наименование', 'Цена в евро', 'ед.изм', 'Кол-во ед. в коробке', 'Код ТН ВЭД', net, m3, 'вес брутто короба, кг'];
+const nrow = (n, u, box, net, m3, gross) => [n, 'Вафли №' + n, 1, u, box, '1905329900', net, m3, gross];
+const perUnit = [nrow(1, 'шт', pcs(20), 0.25, 0.02, 5.3), nrow(2, 'шт', pcs(10), 0.4, 0.02, 4.3), nrow(3, 'кг', kg(3), 1, 0.01, 3.3), nrow(4, 'кг', kg(1), 1, 0.01, 1.3), nrow(5, 'шт', pcs(9), 0.3, 0.1, 3), nrow(6, 'шт', pcs(9), 0.3, 0.01, 3)];
+const nets = async (head, rows) => (await P.read(await xlsx([head, ...rows]), 'x.xlsx')).items;
+const nu = await nets(NH('вес нетто, кг'), perUnit);
+ok('вес одной штуки: короб 20 × 0,25 = 5 кг', pk(nu[0], 'шт').net_box === 5 && pk(nu[1], 'шт').net_box === 4, pk(nu[0], 'шт'));
+ok('весовой товар: нетто короба 3, а не 1', pk(nu[2], 'кг').net_box === 3 && pk(nu[3], 'кг').net_box === 1, pk(nu[2], 'кг'));
+const nb = await nets(NH('вес нетто, кг'), [nrow(1, 'шт', pcs(20), 5, 0.02, 5.3), nrow(2, 'кг', kg(3), 3, 0.01, 3.3)]);
+ok('вес короба под тем же заголовком остаётся весом короба', pk(nb[0], 'шт').net_box === 5 && pk(nb[1], 'кг').net_box === 3, nb.map(x => x.net_box));
+const nx = await nets(NH('вес нетто короба, кг'), [nrow(1, 'шт', pcs(20), 0.25, 0.02, 5.3)]);
+ok('в заголовке сказано «короба»: число не пересчитывается', pk(nx[0], 'шт').net_box === 0.25);
+ok('объём 0,1 вместо 0,01: замечание только у этой строки', nu.map(x => x.warn.map(y => y.k).join()).join('|') === '||||volume|', nu.map(x => x.warn));
+ok('в коротком прайсе объём не проверяется', nb.every(x => !x.warn.length));
+
 group('Каталог');
 const co = (role, name, extra) => ({ role, name, country: 'Казахстан', city: 'Тараз', reg: role === 'supplier' ? '990140001234' : '990140001235', rep: 'Иванов И.', address: 'ул. Тестовая 1', bank: 'Банк', iban: role === 'supplier' ? 'KZ111111111111111111' : 'KZ111111111111111112', swift: 'HSBKKZKX', email: role + '@test.kz', ...extra });
 let ws = M.createWorkspace({ companies: [co('supplier', 'ТОО «Тест Вафли»'), co('buyer', 'ТОО «Тест Покупатель»')] }, T(1));

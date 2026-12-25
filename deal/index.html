@@ -31,7 +31,7 @@
 <script src="../prefill.js?v=3"></script>
 <script src="../template-fill.js?v=1"></script>
 <script src="../buyers-import.js?v=2"></script>
-<script src="../price-import.js?v=1"></script>
+<script src="../price-import.js?v=2"></script>
 <script src="seed.js?v=5"></script>
 <script src="api.js?v=3"></script>
 <link rel="stylesheet" href="../ui.css?v=26">
@@ -1717,6 +1717,7 @@
     start('prices');
   }
   function plWarn(x){
+    if (x.k === 'volume') return P('Box volume ' + x.m3 + ' m³ does not fit a box of ' + num(x.gross) + ' kg gross. Correct it in the file.', 'Объём короба ' + String(x.m3).replace('.', ',') + ' м³ не похож на короб ' + num(x.gross) + ' кг брутто. Исправьте в файле.');
     if (x.k === 'no_unit') return P('No unit in the file.', 'В файле нет единицы измерения.');
     if (x.k === 'unit') return P(`Sold per ${n(x.unit)}, but the box is given in ${n(x.box_unit)} (${num(x.box)}).`, `Единица «${x.unit}», а в коробке указано ${num(x.box)} ${x.box_unit}.`);
     return P(`The name says ${num(x.said)} ${n(x.unit)} per box, the column says ${num(x.box)}.`, `В названии ${num(x.said)} ${x.unit} в коробке, в столбце ${num(x.box)}.`);
@@ -1729,7 +1730,7 @@
     const chosen = idx.filter(i => PL.pick[i] && !PL.items[i].bad.length), upd = chosen.filter(i => mineNow.has(PRICES.norm(PL.items[i].name))).length;
     const line = i => { const it = PL.items[i], u = PL.unit[i], p = PRICES.productOf(it, u, PL.currency), stop = it.bad.length > 0;
       const facts = [P('No. ', '№ ') + it.n, `${PL.currency ? money(it.price, PL.currency) : num(it.price)}${u ? P(' per ', ' за ') + n(u) : ''}`, productFacts(p), P('HS ', 'ТН ВЭД ') + (it.hs || '?')].filter(Boolean).join(', ');
-      const ask = !stop && it.warn.some(x => x.k !== 'box');
+      const ask = !stop && it.warn.some(x => x.k === 'unit' || x.k === 'no_unit');
       return `<li class="stack"><label class="pick"><input type="checkbox" data-pl="pick" data-i="${i}"${PL.pick[i] && !stop ? ' checked' : ''}${stop || !u ? ' disabled' : ''}><span class="main"><span class="t1" style="display:block">${esc(it.name)}</span><span class="t2" style="display:block">${esc(facts)}</span>` +
         [...it.bad.map(k => PL_BAD[k]()), ...it.warn.map(plWarn)].map(t => `<span class="t2" style="display:block;color:var(--ink)">${esc(t)}</span>`).join('') + `</span></label>` +
         (ask ? `<label class="field" style="margin:12px 0 0 32px;max-width:240px"><span>${esc(P('The price is per', 'Цена указана за'))}</span><select data-pl="unit" data-i="${i}">${opt([...(it.unit ? [] : [['', P('Choose', 'Выберите')]]), ['шт', n('шт')], ['кг', n('кг')]], u)}</select></label>` : '') + '</li>'; };

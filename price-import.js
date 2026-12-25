@@ -74,6 +74,27 @@ function packFor(it, unit) {
 const productOf = (it, unit, currency) => ({ name: it.name, hs: it.hs, price: it.price, currency, unit, moq: it.moq,
   shelf_life_days: it.shelf_life_days, shelf_life_months: it.shelf_life_months, per_pallet: it.per_pallet, pack: packFor(it, unit) });
 
+/* A column headed just "net weight, kg" may hold one piece or one box. The rows tell which:
+ * a box in kg shows its own net weight, and a box in pieces cannot weigh far less than its gross. */
+function netIsPerUnit(items) {
+  let unit = 0, box = 0;
+  items.forEach(it => {
+    if (!it.net_box || !it.box) return;
+    const target = (it.box_unit || it.unit) === 'кг' ? it.box : it.gross_box;
+    if (!target) return;
+    const asBox = Math.abs(target - it.net_box), asUnit = Math.abs(target - it.net_box * it.box);
+    if (asUnit < asBox) unit += 1; else if (asBox < asUnit) box += 1;
+  });
+  return unit > box;
+}
+/* A box volume with a digit lost or added: its density is far from the rest of the list. */
+function markVolumes(items) {
+  const known = items.filter(it => it.gross_box && it.m3_box), dens = it => it.gross_box / it.m3_box;
+  if (known.length < 5) return;
+  const mid = known.map(dens).sort((a, b) => a - b)[Math.floor(known.length / 2)];
+  known.forEach(it => { if (dens(it) < mid / 5 || dens(it) > mid * 5) it.warn.push({ k: 'volume', m3: it.m3_box, gross: it.gross_box }); });
+}
+
 function productsFrom(rows, fileName) {
   let hIdx = -1, map = {};
   for (let i = 0; i < Math.min(rows.length, 30); i++) {
@@ -105,6 +126,8 @@ function productsFrom(rows, fileName) {
     items.push(it);
   });
   if (!items.length) throw new Error('NO_ROWS');
+  if ('net_box' in map && !/кор|ящик|box|carton/i.test(String(head[map.net_box])) && netIsPerUnit(items)) items.forEach(it => { it.unit_weight = it.unit_weight || it.net_box; it.net_box = 0; });
+  markVolumes(items);
   return { currency, items, columns: Object.keys(map) };
 }
 
